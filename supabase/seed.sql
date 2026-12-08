@@ -1,0 +1,15 @@
+-- =============================================================================
+-- FoodBridge — Optional Helper Seed Notes
+-- Note: Because profiles.id references auth.users(id), create users via
+-- Supabase Auth UI or signup flow first, then promote an admin account:
+--
+--   update public.profiles
+--   set role = 'admin', verification_status = 'verified'
+--   where email = 'admin@foodbridge.org';
+--
+-- And verify test Provider / NGO accounts:
+--
+--   update public.profiles
+--   set verification_status = 'verified'
+--   where email in ('kitchen@greenleaf.org', 'care@hopehaven.org');
+-- =============================================================================

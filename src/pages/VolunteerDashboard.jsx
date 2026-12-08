@@ -1,0 +1,437 @@
+import { useEffect, useState, useCallback } from 'react';
+import {
+  Truck,
+  MapPin,
+  Navigation,
+  CheckCircle2,
+  PackageCheck,
+  Clock,
+  Phone,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { dataService } from '../services/dataService';
+import {
+  calculateDistanceKm,
+  formatRelativeTime,
+  getUrgencyMeta,
+} from '../utils/formatters';
+import { StatCard, EmptyState } from '../components/common/StatCard';
+import { StatusBadge } from '../components/common/StatusBadge';
+import { VerificationBanner } from '../components/common/VerificationBanner';
+import { FoodMap } from '../components/map/FoodMap';
+
+export function VolunteerDashboard() {
+  const { profile } = useAuth();
+  const [tasks, setTasks] = useState([]);
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [deliveryNotes, setDeliveryNotes] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const rows = await dataService.listDeliveries();
+      setTasks(rows);
+      setSelectedTask((prev) => {
+        if (prev) {
+          const updated = rows.find((r) => r.id === prev.id);
+          if (updated) return updated;
+        }
+        return (
+          rows.find((r) => ['awaiting_volunteer', 'claimed', 'picked_up'].includes(r.status)) ||
+          rows[0] ||
+          null
+        );
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleClaim = async (taskId) => {
+    setBusyId(taskId);
+    try {
+      await dataService.claimDelivery(taskId, profile);
+      await loadData();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAdvance = async (task, nextStatus) => {
+    setBusyId(task.id);
+    try {
+      await dataService.advanceDelivery(
+        task,
+        nextStatus,
+        profile,
+        deliveryNotes[task.id] || ''
+      );
+      await loadData();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openMissions = tasks.filter((t) => t.status === 'awaiting_volunteer');
+  const myActive = tasks.filter(
+    (t) =>
+      t.volunteer_id === profile?.id && ['claimed', 'picked_up'].includes(t.status)
+  );
+  const myCompleted = tasks.filter(
+    (t) => t.volunteer_id === profile?.id && t.status === 'delivered'
+  );
+  const mealsDelivered = myCompleted.reduce(
+    (sum, t) =>
+      sum +
+      (Number(t.request?.requested_servings || t.listing?.servings_estimate) || 0),
+    0
+  );
+
+  const activeRoutePair =
+    selectedTask?.provider && selectedTask?.ngo
+      ? {
+          pickup: {
+            latitude: selectedTask.listing?.latitude || selectedTask.provider.latitude,
+            longitude: selectedTask.listing?.longitude || selectedTask.provider.longitude,
+            label: selectedTask.provider.organization_name || 'Provider',
+          },
+          dropoff: {
+            latitude: selectedTask.ngo.latitude,
+            longitude: selectedTask.ngo.longitude,
+            label: selectedTask.ngo.organization_name || 'NGO',
+          },
+        }
+      : null;
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <VerificationBanner />
+
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
+          Volunteer Logistics Hub
+        </p>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
+          {profile?.full_name} &middot; {profile?.organization_name || 'Rescue Courier'}
+        </h1>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard
+          label="Open Pickups"
+          value={openMissions.length}
+          hint="Ready to claim now"
+          icon={Clock}
+          accent="urgency"
+        />
+        <StatCard
+          label="My Active Runs"
+          value={myActive.length}
+          hint="Claimed or en route"
+          icon={Truck}
+        />
+        <StatCard
+          label="Completed Runs"
+          value={myCompleted.length}
+          hint="Verified handoffs"
+          icon={CheckCircle2}
+        />
+        <StatCard
+          label="Meals Delivered"
+          value={mealsDelivered}
+          hint="Direct community impact"
+          icon={PackageCheck}
+        />
+      </div>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-12">
+        {/* Missions Column */}
+        <div className="space-y-8 lg:col-span-7">
+          {/* Active Runs */}
+          <section>
+            <h2 className="text-lg font-extrabold text-charcoal">
+              My Active Rescue Runs ({myActive.length})
+            </h2>
+            {myActive.length === 0 ? (
+              <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-500">
+                You have no active pickups right now. Claim an open mission below to begin
+                transport.
+              </div>
+            ) : (
+              <div className="mt-3 space-y-4">
+                {myActive.map((task) => {
+                  const dist = calculateDistanceKm(
+                    task.listing?.latitude || task.provider?.latitude,
+                    task.listing?.longitude || task.provider?.longitude,
+                    task.ngo?.latitude,
+                    task.ngo?.longitude
+                  );
+                  return (
+                    <div
+                      key={task.id}
+                      onClick={() => setSelectedTask(task)}
+                      className={`card cursor-pointer p-5 transition ${
+                        selectedTask?.id === task.id
+                          ? 'ring-2 ring-forest-600'
+                          : 'hover:shadow-elevated'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <StatusBadge status={task.status} />
+                        {dist !== null && (
+                          <span className="text-xs font-bold text-forest-700">
+                            Route distance: {dist} km
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="mt-2 text-base font-bold text-charcoal">
+                        {task.listing?.title}
+                      </h3>
+
+                      <div className="mt-3 grid gap-3 rounded-xl bg-canvas p-3.5 text-xs sm:grid-cols-2">
+                        <div>
+                          <span className="font-bold uppercase tracking-wider text-forest-700">
+                            1. Pickup From
+                          </span>
+                          <p className="mt-1 font-semibold text-charcoal">
+                            {task.provider?.organization_name}
+                          </p>
+                          <p className="text-slate-600">
+                            {task.listing?.pickup_address}
+                          </p>
+                          {task.listing?.pickup_instructions && (
+                            <p className="mt-1 text-[11px] italic text-slate-500">
+                              Note: {task.listing.pickup_instructions}
+                            </p>
+                          )}
+                          <p className="mt-1 inline-flex items-center gap-1 text-slate-600">
+                            <Phone className="h-3 w-3" /> {task.provider?.phone}
+                          </p>
+                        </div>
+
+                        <div>
+                          <span className="font-bold uppercase tracking-wider text-sky-700">
+                            2. Deliver To
+                          </span>
+                          <p className="mt-1 font-semibold text-charcoal">
+                            {task.ngo?.organization_name}
+                          </p>
+                          <p className="text-slate-600">{task.ngo?.address}</p>
+                          <p className="mt-1 inline-flex items-center gap-1 text-slate-600">
+                            <Phone className="h-3 w-3" /> {task.ngo?.phone}
+                          </p>
+                        </div>
+                      </div>
+
+                      {task.status === 'picked_up' && (
+                        <div className="mt-3">
+                          <input
+                            type="text"
+                            value={deliveryNotes[task.id] || ''}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) =>
+                              setDeliveryNotes((prev) => ({
+                                ...prev,
+                                [task.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Optional handoff note (e.g. received by warden)..."
+                            className="input-field text-xs"
+                          />
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex gap-3">
+                        {task.status === 'claimed' && (
+                          <button
+                            type="button"
+                            disabled={busyId === task.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAdvance(task, 'picked_up');
+                            }}
+                            className="btn-primary flex-1 py-2 text-xs"
+                          >
+                            <Truck className="h-4 w-4" />
+                            Confirm Food Picked Up (En Route)
+                          </button>
+                        )}
+                        {task.status === 'picked_up' && (
+                          <button
+                            type="button"
+                            disabled={busyId === task.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAdvance(task, 'delivered');
+                            }}
+                            className="btn-primary flex-1 py-2 text-xs"
+                          >
+                            <CheckCircle2 className="h-4 w-4" />
+                            Mark Delivered to NGO
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Open Missions */}
+          <section>
+            <h2 className="text-lg font-extrabold text-charcoal">
+              Available Rescue Missions ({openMissions.length})
+            </h2>
+
+            {loading ? (
+              <div className="mt-3 card h-40 animate-pulse bg-slate-100" />
+            ) : openMissions.length === 0 ? (
+              <div className="mt-3">
+                <EmptyState
+                  icon={Navigation}
+                  title="All approved deliveries are covered"
+                  description="When a food provider approves an NGO request needing courier transport, it appears here automatically."
+                />
+              </div>
+            ) : (
+              <div className="mt-3 space-y-4">
+                {openMissions.map((task) => {
+                  const urgency = getUrgencyMeta(task.listing?.expires_at);
+                  const dist = calculateDistanceKm(
+                    task.listing?.latitude || task.provider?.latitude,
+                    task.listing?.longitude || task.provider?.longitude,
+                    task.ngo?.latitude,
+                    task.ngo?.longitude
+                  );
+
+                  return (
+                    <div
+                      key={task.id}
+                      onClick={() => setSelectedTask(task)}
+                      className={`card cursor-pointer p-5 transition ${
+                        selectedTask?.id === task.id
+                          ? 'ring-2 ring-forest-600'
+                          : 'hover:shadow-elevated'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <StatusBadge status={task.status} />
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${urgency.badgeClass}`}
+                          >
+                            {urgency.timeLeftText}
+                          </span>
+                        </div>
+                        <span className="text-xs font-bold text-charcoal">
+                          {task.request?.requested_servings ||
+                            task.listing?.servings_estimate}{' '}
+                          servings {dist !== null ? `• ${dist} km route` : ''}
+                        </span>
+                      </div>
+
+                      <h3 className="mt-2 text-base font-bold text-charcoal">
+                        {task.listing?.title}
+                      </h3>
+
+                      <div className="mt-2 flex flex-col gap-1 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1.5">
+                          <MapPin className="h-3.5 w-3.5 text-forest-600" />
+                          <strong>Pickup:</strong> {task.provider?.organization_name} (
+                          {task.listing?.pickup_address})
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Navigation className="h-3.5 w-3.5 text-sky-600" />
+                          <strong>Drop-off:</strong> {task.ngo?.organization_name} (
+                          {task.ngo?.address})
+                        </span>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between">
+                        <span className="text-[11px] text-slate-400">
+                          Created {formatRelativeTime(task.created_at)}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busyId === task.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleClaim(task.id);
+                          }}
+                          className="btn-primary py-2 text-xs"
+                        >
+                          Claim Pickup Mission
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Completed Runs */}
+          {myCompleted.length > 0 && (
+            <section>
+              <h2 className="text-lg font-extrabold text-charcoal">
+                Completed Deliveries
+              </h2>
+              <div className="mt-3 space-y-3">
+                {myCompleted.map((task) => (
+                  <div
+                    key={task.id}
+                    className="card flex flex-wrap items-center justify-between gap-3 p-4"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status="delivered" />
+                        <span className="text-xs font-bold text-charcoal">
+                          {task.listing?.title}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {task.provider?.organization_name} &rarr;{' '}
+                        {task.ngo?.organization_name} &middot;{' '}
+                        {task.delivery_notes || 'Completed'}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-forest-700">
+                      +{task.request?.requested_servings || task.listing?.servings_estimate}{' '}
+                      meals
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Sticky Route Map Column */}
+        <div className="lg:col-span-5">
+          <div className="sticky top-20 card p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
+                  Route Preview
+                </p>
+                <p className="text-sm font-bold text-charcoal">
+                  {selectedTask
+                    ? `${selectedTask.provider?.organization_name} → ${selectedTask.ngo?.organization_name}`
+                    : 'Select any mission to view route'}
+                </p>
+              </div>
+            </div>
+            <FoodMap routePair={activeRoutePair} heightClass="h-[460px]" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
