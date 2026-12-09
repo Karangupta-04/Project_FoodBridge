@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
@@ -14,10 +15,11 @@ import { AdminDashboard } from './pages/AdminDashboard';
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <div className="flex min-h-screen flex-col bg-canvas text-charcoal">
-          <Navbar />
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <div className="flex min-h-screen flex-col bg-canvas text-charcoal transition-colors duration-200 dark:bg-[#0D1512] dark:text-slate-100">
+            <Navbar />
           <main className="flex-1">
             <Routes>
               <Route path="/" element={<LandingPage />} />
@@ -70,5 +72,6 @@ export default function App() {
         </div>
       </BrowserRouter>
     </AuthProvider>
+    </ThemeProvider>
   );
 }

@@ -1,0 +1,25 @@
+---
+description: FoodBridge repository conventions and architecture constraints
+alwaysApply: true
+---
+
+# FoodBridge project rules
+
+- Read `AGENTS.md`, `PROJECT_MEMORY.md`, `ARCHITECTURE.md` and relevant source before making changes.
+- FoodBridge is a React 18 + Vite JavaScript SPA using React Router, Tailwind, Lucide, Leaflet and Supabase JS.
+- Preserve the dual-mode architecture: localStorage Demo Mode and Supabase Live Mode.
+- Keep data access and Demo/Live branching in `src/services/dataService.js` unless an approved architecture change says otherwise.
+- Keep auth/profile state in `src/context/AuthContext.jsx`.
+- Preserve existing routes and role names: provider, ngo, volunteer, admin.
+- Preserve database enum values, foreign-key relationships and RLS protections.
+- Never weaken RLS or rely on client route guards for security.
+- Never expose `.env`, tokens, service-role keys or private credentials. Vite `VITE_` values are browser-visible.
+- Make minimal, focused changes; do not rewrite unrelated working modules or add unnecessary dependencies.
+- Maintain Demo Mode / Supabase parity for relevant workflows.
+- Handle loading, empty, error and validation states.
+- Validate quantities, expiry and status transitions; consider concurrent requests and volunteer claims.
+- Keep the existing UI style and responsive behavior unless a redesign is requested.
+- Ask before destructive database operations, schema migrations, auth/security changes or broad refactors.
+- Run `npm run build` when possible. There are no test/lint scripts currently defined; do not claim unrun checks passed.
+- Update TODO.md, DEVELOPMENT_LOG.md and relevant architecture/memory docs after significant work.
+- Mark unknowns explicitly; never invent project history, test outcomes or backend configuration.

@@ -1,0 +1,51 @@
+# FoodBridge — Development Log / Handover Snapshot
+
+## Scope and evidence
+This log is reconstructed from the uploaded repository ZIP. The ZIP does not include Antigravity conversation history, so earlier prompts, decisions and dated milestones cannot be reliably reconstructed. No dates are inferred.
+
+## Repository snapshot
+- Project: FoodBridge — Smart Surplus Food Redistribution Platform.
+- Frontend: React 18 + Vite + Tailwind CSS + React Router.
+- Maps: Leaflet.
+- Backend option: Supabase Auth, PostgreSQL, RLS and Storage.
+- Demo fallback: localStorage with seeded sample records.
+- Hosting configuration: Vercel SPA rewrite.
+- Application code is organized into pages, common/layout/map/NGO components, context, data, services, utils and Supabase SQL.
+
+## Capabilities represented in current code
+- Public landing and explore pages.
+- Authentication and profile management.
+- Role-specific dashboards for provider, NGO, volunteer and admin.
+- Provider food listings and request response operations.
+- NGO listing discovery and food requests.
+- Volunteer delivery task claim/progression.
+- Admin user verification and platform monitoring.
+- Map/location components.
+- Demo data for all major roles and workflows.
+- Supabase schema, triggers, RLS and Storage setup.
+
+## Architecture decisions visible in repository
+1. Single React/Vite SPA; no separate custom API server.
+2. `dataService.js` abstracts Demo Mode and Supabase Live Mode.
+3. Demo Mode is automatically selected when usable Supabase environment variables are absent.
+4. Demo records are stored in browser localStorage.
+5. Supabase is the live auth/database/storage provider.
+6. Role dashboards are protected in the client and database policies provide live-mode authorization.
+7. Vercel rewrite supports client-side routes.
+
+## Current implementation snapshot
+The above files and capabilities exist in the ZIP. This does not establish that every path has been run successfully or that live Supabase policies are correct in deployment.
+
+## Verification not performed during this handover
+- Dependency installation.
+- Vite production build.
+- Browser walkthrough.
+- Live Supabase setup or RLS tests.
+- Vercel deployment test.
+- Automated tests (none are defined in package scripts).
+
+## Historical context unavailable
+- Exact Antigravity prompts and conversation decisions.
+- Dates of feature implementation.
+- Which features were generated in one pass vs manually modified.
+- Any prior bug reports or fixes not recorded in repository files.

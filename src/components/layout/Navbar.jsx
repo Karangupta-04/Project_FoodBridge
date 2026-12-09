@@ -10,13 +10,17 @@ import {
   Sparkles,
   RotateCcw,
   ChevronDown,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { ROLE_META } from '../../utils/formatters';
 import { dataService } from '../../services/dataService';
 
 export function Navbar() {
   const { profile, isLiveBackend, signInAsDemoPersona, signOut, resetDemo } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const navigate = useNavigate();
@@ -40,7 +44,27 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-canvas px-2.5 py-2 text-xs font-semibold text-charcoal shadow-sm transition hover:border-forest-400 hover:bg-forest-50/60 dark:border-slate-700 dark:bg-[#1B2923] dark:text-slate-100 dark:hover:border-forest-500"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="h-4 w-4 text-amber-400" />
+                <span className="hidden sm:inline">Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-4 w-4 text-forest-600" />
+                <span className="hidden sm:inline">Dark</span>
+              </>
+            )}
+          </button>
+
           <Link to="/" className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest-600 text-white shadow-sm">
               <Sprout className="h-5 w-5" />
