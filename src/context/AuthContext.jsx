@@ -34,11 +34,11 @@ export function AuthProvider({ children }) {
     }
   }, [refreshProfile]);
 
-  const signIn = async (credentials) => {
-    const p = await dataService.signIn(credentials);
-    setProfile(p);
-    return p;
-  };
+  const signIn = async (credentials, captchaToken) => {
+  const p = await dataService.signIn(credentials, captchaToken);
+  setProfile(p);
+  return p;
+};
 
   const signInAsDemoPersona = async (personaId) => {
     const p = await dataService.signInAsDemoPersona(personaId);
@@ -46,11 +46,11 @@ export function AuthProvider({ children }) {
     return p;
   };
 
-  const signUp = async (payload) => {
-    const res = await dataService.signUp(payload);
-    if (res.profile) setProfile(res.profile);
-    return res;
-  };
+ const signUp = async (payload, captchaToken) => {
+  const res = await dataService.signUp(payload, captchaToken);
+  if (res.profile) setProfile(res.profile);
+  return res;
+};
 
   const signOut = async () => {
     await dataService.signOut();

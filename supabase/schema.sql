@@ -285,10 +285,18 @@ alter table public.delivery_tasks enable row level security;
 alter table public.activity_logs enable row level security;
 
 -- PROFILES POLICIES
-drop policy if exists "Profiles readable by authenticated users or public org info" on public.profiles;
-create policy "Profiles readable by authenticated users or public org info"
-  on public.profiles for select
-  using (true);
+drop policy if exists
+"Profiles readable by authenticated users or public org info"
+on public.profiles;
+
+create policy "Users can read own profile or admin can read all"
+on public.profiles
+for select
+to authenticated
+using (
+    id = auth.uid()
+    OR public.is_admin()
+);
 
 drop policy if exists "Users can update own profile non-privileged fields" on public.profiles;
 create policy "Users can update own profile non-privileged fields"
@@ -422,10 +430,17 @@ create policy "Volunteers can claim unassigned tasks or update own tasks"
   );
 
 -- ACTIVITY LOGS POLICIES
-drop policy if exists "Authenticated users can read activity logs" on public.activity_logs;
-create policy "Authenticated users can read activity logs"
-  on public.activity_logs for select
-  using (true);
+drop policy if exists
+"Authenticated users can read activity logs"
+on public.activity_logs;
+
+create policy "Only admins can read activity logs"
+on public.activity_logs
+for select
+to authenticated
+using (
+    public.is_admin()
+);
 
 drop policy if exists "Authenticated users can append activity logs" on public.activity_logs;
 create policy "Authenticated users can append activity logs"

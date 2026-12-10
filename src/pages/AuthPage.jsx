@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import HCaptcha from '@hcaptcha/react-hcaptcha';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Sprout,
@@ -14,6 +15,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { dataService } from '../services/dataService';
 import { ROLE_META } from '../utils/formatters';
 import { LocationPickerMap } from '../components/map/LocationPickerMap';
@@ -23,12 +25,15 @@ export function AuthPage() {
   const initialMode = searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
 
   const { profile, isLiveBackend, signIn, signUp, signInAsDemoPersona } = useAuth();
+  const { theme } = useTheme();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState(initialMode);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const captchaRef = useRef(null);
 
   const [form, setForm] = useState({
     email: '',
@@ -50,11 +55,15 @@ export function AuthPage() {
     }
   }, [searchParams]);
 
-  useEffect(() => {
+    useEffect(() => {
     if (profile) {
       navigate(ROLE_META[profile.role]?.dashboardPath || '/');
     }
   }, [profile, navigate]);
+
+  useEffect(() => {
+    setCaptchaToken('');
+  }, [theme]);
 
   const demoPersonas = !isLiveBackend ? dataService.getDemoPersonas() : [];
 
@@ -62,17 +71,24 @@ export function AuthPage() {
     e.preventDefault();
     setError('');
     setNotice('');
+    if (isLiveBackend && !captchaToken) {
+      setError('Please complete the captcha');
+      return;
+    }
     setSubmitting(true);
 
     try {
       if (mode === 'signin') {
-        const loggedIn = await signIn({
-          email: form.email,
-          password: form.password,
-        });
+        const loggedIn = await signIn(
+          {
+            email: form.email,
+            password: form.password,
+          },
+          captchaToken
+        );
         navigate(ROLE_META[loggedIn.role]?.dashboardPath || '/');
       } else {
-        const res = await signUp(form);
+        const res = await signUp(form, captchaToken);
         if (res.needsEmailConfirmation) {
           setNotice(
             'Account created! Check your inbox to confirm your email address, then sign in.'
@@ -85,6 +101,8 @@ export function AuthPage() {
     } catch (err) {
       setError(err.message || 'Authentication failed. Please check your details.');
     } finally {
+      captchaRef.current?.resetCaptcha();
+      setCaptchaToken('');
       setSubmitting(false);
     }
   };
@@ -123,6 +141,8 @@ export function AuthPage() {
                 onClick={() => {
                   setMode('signin');
                   setError('');
+                  captchaRef.current?.resetCaptcha();
+                  setCaptchaToken('');
                 }}
                 className={`rounded-lg py-2 text-xs font-bold transition ${
                   mode === 'signin'
@@ -137,6 +157,8 @@ export function AuthPage() {
                 onClick={() => {
                   setMode('signup');
                   setError('');
+                  captchaRef.current?.resetCaptcha();
+                  setCaptchaToken('');
                 }}
                 className={`rounded-lg py-2 text-xs font-bold transition ${
                   mode === 'signup'
@@ -351,11 +373,25 @@ export function AuthPage() {
                     />
                   </div>
                 </>
+                           )}
+
+              {isLiveBackend && (
+                <div className="my-4 flex justify-center">
+                  <HCaptcha
+                    key={theme}
+                    ref={captchaRef}
+                    sitekey={import.meta.env.VITE_HCAPTCHA_SITE_KEY}
+                    theme={theme}
+                    onVerify={(token) => setCaptchaToken(token)}
+                    onExpire={() => setCaptchaToken('')}
+                    onError={() => setCaptchaToken('')}
+                  />
+                </div>
               )}
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || (isLiveBackend && !captchaToken)}
                 className="btn-primary w-full justify-center py-3"
               >
                 {submitting

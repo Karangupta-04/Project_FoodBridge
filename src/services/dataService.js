@@ -133,34 +133,42 @@ export const dataService = {
     return db.profiles.find((p) => p.id === demoId) || null;
   },
 
-  async signIn({ email, password }) {
+  
+    async signIn({ email, password }, captchaToken) {
     if (isSupabaseConfigured) {
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
+        options: { captchaToken },
       });
-      if (error) throw error;
-      const { data: profile, error: profError } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', data.user.id)
-        .single();
-      if (profError) throw profError;
-      return profile;
-    }
 
-    const db = loadDemoDb();
-    const match = db.profiles.find(
-      (p) => p.email.toLowerCase() === email.trim().toLowerCase()
+    if (error) throw error;
+
+    const { data: profile, error: profError } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', data.user.id)
+      .single();
+
+    if (profError) throw profError;
+    return profile;
+  }
+
+  const db = loadDemoDb();
+  const match = db.profiles.find(
+    (p) => p.email.toLowerCase() === email.trim().toLowerCase()
+  );
+
+  if (!match) {
+    throw new Error(
+      'Demo account not found. Use one of the quick demo personas or create a new account.'
     );
-    if (!match) {
-      throw new Error(
-        'Demo account not found. Use one of the quick demo personas or create a new account.'
-      );
-    }
-    localStorage.setItem(DEMO_SESSION_KEY, match.id);
-    return match;
-  },
+  }
+
+  localStorage.setItem(DEMO_SESSION_KEY, match.id);
+  return match;
+},
+
 
   async signInAsDemoPersona(profileId) {
     if (isSupabaseConfigured) {
@@ -173,7 +181,7 @@ export const dataService = {
     return profile;
   },
 
-  async signUp(payload) {
+    async signUp(payload, captchaToken) {
     const {
       email,
       password,
@@ -192,6 +200,7 @@ export const dataService = {
         email,
         password,
         options: {
+          captchaToken,
           data: {
             full_name,
             organization_name,
