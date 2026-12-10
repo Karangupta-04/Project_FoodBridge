@@ -56,3 +56,8 @@ The above files and capabilities exist in the ZIP. This does not establish that 
 - Added `src/services/geocodingService.js` for real location autocomplete, reverse geocoding, and nearby landmarks using Photon + OpenStreetMap Nominatim (or optional `VITE_GEOAPIFY_API_KEY`), with `.env.example` documentation.
 - Added coordinate validation helpers in `src/utils/formatters.js` and `dataService.updateListing` (with Demo Mode and Supabase Live Mode parity) in `src/services/dataService.js`.
 - Upgraded map and location workflows across `AuthPage.jsx`, `ProfilePage.jsx`, `ProviderDashboard.jsx` (listing create + edit), `ExplorePage.jsx` (GPS/search distance sorting, radius filter, details modal), `NgoDashboard.jsx` (Discover map + Request/Delivery route tracking), `VolunteerDashboard.jsx`, `LandingPage.jsx`, and `RequestFoodModal.jsx`.
+
+## Registration workflow update (optional registration ID for Provider & Volunteer)
+- Updated `src/pages/AuthPage.jsx` so `registration_number` (`FSSAI / License ID (Optional)` for `provider`, `Driver / Volunteer ID (Optional)` for `volunteer`) is no longer `required` during signup, while preserving `required` validation for `ngo` (`NGO Registration ID`) and all other registration fields.
+- Updated `src/services/dataService.js` (`signUp`) to normalize blank/whitespace `registration_number` values to `null` for both Supabase Live Mode metadata and Demo Mode localStorage profiles (removing the `'PENDING-ID'` fallback).
+- Verified `supabase/schema.sql` already defines `public.profiles.registration_number` as nullable `text` with no `NOT NULL` or `CHECK` constraints, and `public.handle_new_user()` inserts `new.raw_user_meta_data ->> 'registration_number'` without requiring a value.

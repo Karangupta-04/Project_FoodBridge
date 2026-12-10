@@ -195,6 +195,11 @@ export const dataService = {
       longitude,
     } = payload;
 
+    const normalizedRegistrationNumber =
+      typeof registration_number === 'string' && registration_number.trim()
+        ? registration_number.trim()
+        : null;
+
     if (isSupabaseConfigured) {
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -204,7 +209,7 @@ export const dataService = {
           data: {
             full_name,
             organization_name,
-            registration_number,
+            registration_number: normalizedRegistrationNumber,
             role,
             phone,
             address,
@@ -235,7 +240,7 @@ export const dataService = {
       email,
       full_name,
       organization_name: organization_name || full_name,
-      registration_number: registration_number || 'PENDING-ID',
+      registration_number: normalizedRegistrationNumber,
       role: safeRole,
       verification_status: safeRole === 'volunteer' ? 'verified' : 'pending',
       phone: phone || '',
