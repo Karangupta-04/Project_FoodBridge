@@ -71,6 +71,10 @@ export function AuthPage() {
     e.preventDefault();
     setError('');
     setNotice('');
+    if (mode === 'signup' && form.role === 'ngo' && !form.registration_number.trim()) {
+      setError('Please enter your NGO Registration ID.');
+      return;
+    }
     if (isLiveBackend && !captchaToken) {
       setError('Please complete the captcha');
       return;
@@ -307,21 +311,27 @@ export function AuthPage() {
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-charcoal">
                         {form.role === 'provider'
-                          ? 'FSSAI / License ID'
+                          ? 'FSSAI / License ID (Optional)'
                           : form.role === 'ngo'
                           ? 'NGO Registration ID'
-                          : 'Driver / Volunteer ID'}
+                          : 'Driver / Volunteer ID (Optional)'}
                       </label>
                       <div className="relative">
                         <FileBadge2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                         <input
                           type="text"
-                          required
+                          required={form.role === 'ngo'}
                           value={form.registration_number}
                           onChange={(e) =>
                             setForm({ ...form, registration_number: e.target.value })
                           }
-                          placeholder="FSSAI-21224019..."
+                          placeholder={
+                            form.role === 'provider'
+                              ? 'FSSAI-21224019... (optional)'
+                              : form.role === 'ngo'
+                              ? 'Registration ID....'
+                              : 'ID(Optional)'
+                          }
                           className="input-field pl-10"
                         />
                       </div>
