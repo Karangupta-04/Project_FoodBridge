@@ -90,9 +90,12 @@ Project_FoodBridge/
     │   └── supabase.js             # Safe Supabase client initialization & isSupabaseConfigured check
     ├── context/
     │   ├── AuthContext.jsx         # Session, profile state, demo persona switching, signIn/signUp/signOut
+    │   ├── LanguageContext.jsx     # Bilingual EN/HI state persisted in localStorage ('foodbridge_language') + t() helper
     │   └── ThemeContext.jsx        # Light/dark theme state persisted in localStorage ('foodbridge_theme')
     ├── data/
     │   └── demoSeed.js             # Fictional Bengaluru sample profiles, listings, requests, deliveries, logs
+    ├── i18n/
+    │   └── translations.js         # Centralized English (en) & Hindi (hi) translation dictionary by section
     ├── services/
     │   ├── dataService.js          # Unified Demo/Supabase data-access adapter
     │   └── geocodingService.js     # Address autocomplete, reverse geocoding & nearby landmarks
@@ -219,6 +222,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 | Surplus Discovery & Filtering | Complete (Code) | `src/pages/ExplorePage.jsx`, `src/components/map/FoodBridgeMap.jsx` | Split/list/map views, category/veg/urgency/radius filters, GPS & area search distance sorting. |
 | Auth, Signup & hCaptcha | Complete (Code) | `src/pages/AuthPage.jsx`, `src/context/AuthContext.jsx`, `src/services/dataService.js` | Email/password auth, role onboarding, map pin picker, hCaptcha in Live Mode, 1-click Demo personas. |
 | Dark / Light Theme Toggle | Complete (Code) | `src/context/ThemeContext.jsx`, `src/components/layout/Navbar.jsx`, `src/index.css` | Top-left navbar toggle button persisting `'light'`/`'dark'` in `localStorage` (`foodbridge_theme`). |
+| Bilingual EN ↔ हिंदी Switching | Complete (Code) | `src/i18n/translations.js`, `src/context/LanguageContext.jsx`, `src/components/layout/Navbar.jsx`, `index.html`, `tailwind.config.js` | Top-left `EN | हिंदी` toggle with `localStorage` persistence (`foodbridge_language`), Noto Sans Devanagari typography, and centralized `t(key, vars)` across all pages/components. |
 | Provider Surplus Management | Complete (Code) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js` | Create, edit (`updateListing`), expire, delete listings; photo upload; approve/decline NGO requests. |
 | NGO Request & Tracking Flow | Complete (Code) | `src/pages/NgoDashboard.jsx`, `src/components/ngo/RequestFoodModal.jsx` | Submit portion/delivery requests, track route map, confirm self-pickup receipt. |
 | Riding Savior Logistics | Complete (Code) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up & delivered. |
@@ -259,6 +263,10 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 4. **2026-12-10 — Global Rename: "Rescue Volunteer" → "Riding Savior" & Permanent Memory System**
    - Renamed all user-facing `"Rescue Volunteer"` / volunteer role labels to `"Riding Savior"` across `formatters.js`, `LandingPage.jsx`, `AuthPage.jsx`, `VolunteerDashboard.jsx`, `NgoDashboard.jsx`, `ProviderDashboard.jsx`, `RequestFoodModal.jsx`, `StatusBadge.jsx`, and `dataService.js` (error text), while preserving internal `'volunteer'` DB/route identifiers.
    - Created `PROJECT_CONTEXT.md` as the single authoritative project-memory document and updated `AGENTS.md` to enforce mandatory pre/post-task memory synchronization.
+5. **2026-12-10 — Complete English ↔ Hindi Bilingual Localization**
+   - Added centralized translation dictionary (`src/i18n/translations.js`) and `LanguageProvider` / `useLanguage()` (`src/context/LanguageContext.jsx`) with `localStorage` persistence (`foodbridge_language`), `document.documentElement.lang` syncing, and `t(key, vars)` interpolation with English fallback.
+   - Added `Noto Sans Devanagari` font in `index.html` and `tailwind.config.js`.
+   - Added `EN | हिंदी` segmented toggle in `src/components/layout/Navbar.jsx` next to the theme toggle, and translated all pages, dashboards, modals, badges, map controls, and `formatters.js` urgency/relative-time helpers while preserving all internal DB/route/enum values.
 
 ---
 
@@ -302,14 +310,18 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 3. **Client Guards Are UX Only:** `ProtectedRoute.jsx` is strictly for navigation UX; actual authorization in Live Mode is enforced by PostgreSQL RLS in `supabase/schema.sql`.
 4. **No Secret Exposure:** Only `VITE_*` browser-safe public keys may be used in `.env`. Never commit `.env` or expose Supabase `service_role` keys.
 5. **Authoritative Memory Rule:** `PROJECT_CONTEXT.md` is the single authoritative project-memory file. Legacy docs (`PROJECT_MEMORY.md`, `ARCHITECTURE.md`, `TODO.md`, `DEVELOPMENT_LOG.md`) are retained for historical reference but must not compete with `PROJECT_CONTEXT.md`.
+6. **Centralized Localization (`src/i18n/translations.js` + `src/context/LanguageContext.jsx`):**
+   - Never hardcode new UI strings in components; add keys under matching sections in both `translations.en` and `translations.hi` in `src/i18n/translations.js`, and render via `const { t } = useLanguage(); t('section.key', { var })`.
+   - `LanguageContext.jsx` exposes `{ language, setLanguage, toggleLanguage, t }`, persists `'en' | 'hi'` in `localStorage` (`foodbridge_language`), sets `document.documentElement.lang`, and falls back to `translations.en` if a key is missing.
+   - Never translate internal DB enums, column names, route paths, or `localStorage` schema keys; translate only presentation labels at the UI layer.
 
 ---
 
 ## L. Latest Project State
 
-- **Last Verified Working State:** Codebase inspected in `Project_FoodBridge`; all user-facing `"Rescue Volunteer"` labels updated to `"Riding Savior"` cleanly.
-- **Most Recent Completed Task:** Renamed `"Rescue Volunteer"` → `"Riding Savior"` across UI and established `PROJECT_CONTEXT.md` + updated `AGENTS.md` as the permanent AI project-memory system.
-- **Current Known Issues:** `profiles` SELECT RLS (`id = auth.uid() OR is_admin()`) may block joined provider/NGO/Riding Savior display names in Live Mode; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; `npm run build` was not run in this session (Node/npm not available in sandbox).
+- **Last Verified Working State:** Production build (`npm run build` / `vite v7.3.8`) succeeded with 1,707 modules transformed (`dist/` generated) and 413/413 English–Hindi translation key parity verified (`0` missing keys across `src/`).
+- **Most Recent Completed Task:** Implemented centralized English ↔ Hindi language switching (`EN | हिंदी` in `Navbar.jsx`, `LanguageContext.jsx`, `translations.js`, `Noto Sans Devanagari` font), verified `npm run build` and translation key parity, and updated `PROJECT_CONTEXT.md`.
+- **Current Known Issues:** `profiles` SELECT RLS (`id = auth.uid() OR is_admin()`) may block joined provider/NGO/Riding Savior display names in Live Mode; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated tests/linting and live browser/Supabase runtime walkthroughs have not been run in this session.
 - **Current Git State:** Not an initialized Git repository in this directory (`.git` not found by `git status`).
-- **Last Validation Performed:** Static code inspection of `src/`, `package.json`, `.env.example`, and `supabase/schema.sql` (no build/test commands executed in this environment).
-- **Exact Next Recommended Development Task:** Run `npm install && npm run build` locally to verify the bundle, test all 4 roles in Demo Mode, and address the `profiles` public-org projection for Live Mode before deploying to Supabase + Vercel.
+- **Last Validation Performed:** `npm run build` passed (`✓ built in 11.06s`, exit code 0) and Node key-parity check verified 413 `en` / 413 `hi` keys with 0 missing static keys across 380 `t('...')` calls.
+- **Exact Next Recommended Development Task:** Run `npm run dev` locally in VS Code to visually inspect English and Hindi layouts (desktop + mobile) and address the `profiles` public-org projection for Live Mode before deploying to Supabase + Vercel.

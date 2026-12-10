@@ -14,6 +14,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
 import {
   FOOD_CATEGORIES,
@@ -41,6 +42,7 @@ const defaultExpiryLocal = (hoursAhead = 4) => {
 
 export function ProviderDashboard() {
   const { profile } = useAuth();
+  const { t } = useLanguage();
   const [listings, setListings] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -199,8 +201,8 @@ export function ProviderDashboard() {
       setFormError(
         err.message ||
           (editingListingId
-            ? 'Failed to update surplus food listing.'
-            : 'Failed to publish surplus food listing.')
+            ? t('provider.updateFailed')
+            : t('provider.publishFailed'))
       );
     } finally {
       setSubmitting(false);
@@ -214,8 +216,8 @@ export function ProviderDashboard() {
       providerProfile: profile,
       responseNote:
         decision === 'approved'
-          ? 'Batch reserved! Please follow pickup bay instructions.'
-          : 'Unable to fulfill this request right now.',
+          ? t('provider.defaultApproveNote')
+          : t('provider.defaultRejectNote'),
     });
     await loadData();
   };
@@ -252,7 +254,7 @@ export function ProviderDashboard() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-            Food Provider Workspace
+            {t('provider.workspaceLabel')}
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
             {profile?.organization_name || profile?.full_name}
@@ -265,35 +267,35 @@ export function ProviderDashboard() {
           className="btn-primary"
         >
           <Plus className="h-4 w-4" />
-          {showForm && !editingListingId ? 'Close Listing Form' : 'Post Surplus Food'}
+          {showForm && !editingListingId ? t('provider.closeForm') : t('provider.postSurplus')}
         </button>
       </div>
 
       {/* KPI Cards */}
       <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
-          label="Active Batches"
+          label={t('provider.activeBatches')}
           value={activeCount}
-          hint="Available, reserved, or en route"
+          hint={t('provider.activeBatchesHint')}
           icon={Package}
         />
         <StatCard
-          label="Pending NGO Requests"
+          label={t('provider.pendingRequests')}
           value={pendingRequests.length}
-          hint="Awaiting your approval"
+          hint={t('provider.pendingRequestsHint')}
           icon={Inbox}
           accent="urgency"
         />
         <StatCard
-          label="Completed Rescues"
+          label={t('provider.completedRescues')}
           value={listings.filter((l) => l.status === 'completed').length}
-          hint="Successfully handed off"
+          hint={t('provider.completedRescuesHint')}
           icon={CheckCircle2}
         />
         <StatCard
-          label="Meals Donated"
+          label={t('provider.mealsDonated')}
           value={completedMeals}
-          hint="Verified servings delivered"
+          hint={t('provider.mealsDonatedHint')}
           icon={UtensilsCrossed}
         />
       </div>
@@ -305,11 +307,11 @@ export function ProviderDashboard() {
             <div>
               <h2 className="text-lg font-extrabold text-charcoal">
                 {editingListingId
-                  ? 'Edit Surplus Food Batch & Pickup Location'
-                  : 'Publish New Surplus Food Batch'}
+                  ? t('provider.editBatchHeading')
+                  : t('provider.newBatchHeading')}
               </h2>
               <p className="text-xs text-slate-500">
-                Add clear food safety details, serving counts, pickup deadline, and exact map pin.
+                {t('provider.batchSubheading')}
               </p>
             </div>
           </div>
@@ -325,28 +327,28 @@ export function ProviderDashboard() {
             <div className="space-y-4 lg:col-span-7">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                  Food Batch Title
+                  {t('provider.batchTitle')}
                 </label>
                 <input
                   type="text"
                   required
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  placeholder="e.g., Evening Catering Surplus: Veg Biryani & Raita"
+                  placeholder={t('provider.batchTitlePlaceholder')}
                   className="input-field"
                 />
               </div>
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                  Description & Packaging Details
+                  {t('provider.descriptionLabel')}
                 </label>
                 <textarea
                   rows={3}
                   required
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Describe freshness, storage temperature, and container type..."
+                  placeholder={t('provider.descriptionPlaceholder')}
                   className="input-field"
                 />
               </div>
@@ -354,7 +356,7 @@ export function ProviderDashboard() {
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    Category
+                    {t('provider.categoryLabel')}
                   </label>
                   <select
                     value={form.category}
@@ -363,7 +365,7 @@ export function ProviderDashboard() {
                   >
                     {FOOD_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
-                        {c}
+                        {t(`categories.${c}`) !== `categories.${c}` ? t(`categories.${c}`) : c}
                       </option>
                     ))}
                   </select>
@@ -371,7 +373,7 @@ export function ProviderDashboard() {
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    Quantity & Unit
+                    {t('provider.quantityUnitLabel')}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -391,17 +393,17 @@ export function ProviderDashboard() {
                       }
                       className="input-field"
                     >
-                      <option value="meals">meals</option>
-                      <option value="kg">kg</option>
-                      <option value="packs">packs</option>
-                      <option value="trays">trays</option>
+                      <option value="meals">{t('units.meals')}</option>
+                      <option value="kg">{t('units.kg')}</option>
+                      <option value="packs">{t('units.packs')}</option>
+                      <option value="trays">{t('units.trays')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    Estimated Servings
+                    {t('provider.estimatedServings')}
                   </label>
                   <input
                     type="number"
@@ -419,7 +421,7 @@ export function ProviderDashboard() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    Safe Pickup Deadline (Best Before)
+                    {t('provider.pickupDeadline')}
                   </label>
                   <input
                     type="datetime-local"
@@ -432,7 +434,7 @@ export function ProviderDashboard() {
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    Pickup Instructions
+                    {t('provider.pickupInstructions')}
                   </label>
                   <input
                     type="text"
@@ -440,7 +442,7 @@ export function ProviderDashboard() {
                     onChange={(e) =>
                       setForm({ ...form, pickup_instructions: e.target.value })
                     }
-                    placeholder="Service gate B, ask for shift lead"
+                    placeholder={t('provider.pickupInstructionsPlaceholder')}
                     className="input-field"
                   />
                 </div>
@@ -448,7 +450,7 @@ export function ProviderDashboard() {
 
               <div>
                 <label className="mb-2 block text-xs font-semibold text-charcoal">
-                  Dietary & Allergen Tags
+                  {t('provider.dietaryTags')}
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {DIETARY_OPTIONS.map((tag) => {
@@ -464,7 +466,7 @@ export function ProviderDashboard() {
                             : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                         }`}
                       >
-                        {tag}
+                        {t(`dietary.${tag}`) !== `dietary.${tag}` ? t(`dietary.${tag}`) : tag}
                       </button>
                     );
                   })}
@@ -475,7 +477,7 @@ export function ProviderDashboard() {
             <div className="space-y-4 lg:col-span-5">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                  Food Photo (Optional)
+                  {t('provider.foodPhoto')}
                 </label>
                 <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-canvas p-4 text-center transition hover:border-forest-400">
                   {imagePreview ? (
@@ -488,10 +490,10 @@ export function ProviderDashboard() {
                     <>
                       <UploadCloud className="h-7 w-7 text-forest-600" />
                       <span className="mt-2 text-xs font-semibold text-charcoal">
-                        Click to upload photo
+                        {t('provider.uploadPhotoPrompt')}
                       </span>
                       <span className="mt-0.5 text-[11px] text-slate-500">
-                        PNG/JPG • Stored via Supabase Storage or Demo cache
+                        {t('provider.uploadPhotoHint')}
                       </span>
                     </>
                   )}
@@ -506,7 +508,7 @@ export function ProviderDashboard() {
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                  Search &amp; Pin Pickup Location
+                  {t('provider.searchPinPickup')}
                 </label>
                 <FoodBridgeMap
                   key={editingListingId || 'new-listing'}
@@ -531,14 +533,14 @@ export function ProviderDashboard() {
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                  Pickup Address (editable)
+                  {t('provider.pickupAddressEditable')}
                 </label>
                 <input
                   type="text"
                   required
                   value={form.pickup_address}
                   onChange={(e) => setForm({ ...form, pickup_address: e.target.value })}
-                  placeholder="Building, street, sector, landmark..."
+                  placeholder={t('provider.pickupAddressPlaceholder')}
                   className="input-field"
                 />
               </div>
@@ -554,16 +556,16 @@ export function ProviderDashboard() {
               }}
               className="btn-secondary"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button type="submit" disabled={submitting} className="btn-primary">
               {submitting
                 ? editingListingId
-                  ? 'Saving...'
-                  : 'Publishing...'
+                  ? t('common.saving')
+                  : t('provider.publishing')
                 : editingListingId
-                ? 'Save Listing Changes'
-                : 'Publish Surplus Batch'}
+                ? t('provider.saveListingChanges')
+                : t('provider.publishBatch')}
             </button>
           </div>
         </form>
@@ -573,14 +575,13 @@ export function ProviderDashboard() {
       <section className="mt-8">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-extrabold text-charcoal">
-            Incoming NGO Requests ({pendingRequests.length} pending)
+            {t('provider.incomingRequests', { count: pendingRequests.length })}
           </h2>
         </div>
 
         {pendingRequests.length === 0 ? (
           <div className="mt-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-6 text-xs text-slate-500">
-            No pending NGO requests right now. New requests on your active listings appear here
-            for instant approval.
+            {t('provider.noPendingRequests')}
           </div>
         ) : (
           <div className="mt-3 grid gap-4 md:grid-cols-2">
@@ -591,17 +592,17 @@ export function ProviderDashboard() {
                     <div className="flex items-center gap-2">
                       <StatusBadge status={req.status} />
                       <span className="text-[11px] text-slate-400">
-                        {formatRelativeTime(req.created_at)}
+                        {formatRelativeTime(req.created_at, t)}
                       </span>
                     </div>
                     <h3 className="mt-2 text-base font-bold text-charcoal">
                       {req.ngo?.organization_name || req.ngo?.full_name}
                     </h3>
                     <p className="text-xs font-medium text-forest-700">
-                      Requesting {req.requested_servings} servings &middot;{' '}
+                      {t('provider.requestingServings', { count: req.requested_servings })} &middot;{' '}
                       {req.delivery_preference === 'volunteer'
-                        ? 'Needs Riding Savior'
-                        : 'NGO Self-Pickup'}
+                        ? t('provider.needsRidingSavior')
+                        : t('provider.ngoSelfPickup')}
                     </p>
                   </div>
                 </div>
@@ -610,7 +611,7 @@ export function ProviderDashboard() {
                   <div className="font-semibold text-charcoal">{req.listing?.title}</div>
                   {req.ngo_notes && <p className="mt-1 italic">"{req.ngo_notes}"</p>}
                   <p className="mt-1 text-[11px] text-slate-500">
-                    NGO Reg: {req.ngo?.registration_number || 'Verified'} &middot;{' '}
+                    {t('provider.ngoReg')}: {req.ngo?.registration_number || t('statuses.verified')} &middot;{' '}
                     {req.ngo?.phone}
                   </p>
                 </div>
@@ -622,7 +623,7 @@ export function ProviderDashboard() {
                     className="btn-primary flex-1 py-2 text-xs"
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    Accept & Reserve
+                    {t('provider.acceptReserve')}
                   </button>
                   <button
                     type="button"
@@ -630,7 +631,7 @@ export function ProviderDashboard() {
                     className="btn-secondary py-2 text-xs text-rose-700 hover:border-rose-300"
                   >
                     <XCircle className="h-4 w-4" />
-                    Decline
+                    {t('provider.decline')}
                   </button>
                 </div>
               </div>
@@ -642,7 +643,7 @@ export function ProviderDashboard() {
       {/* My Listings */}
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-extrabold text-charcoal">My Surplus Listings</h2>
+          <h2 className="text-lg font-extrabold text-charcoal">{t('provider.myListings')}</h2>
           <div className="flex flex-wrap gap-1.5">
             {['all', 'available', 'requested', 'reserved', 'in_transit', 'completed'].map(
               (st) => (
@@ -650,13 +651,13 @@ export function ProviderDashboard() {
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition ${
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                     statusFilter === st
                       ? 'bg-forest-600 text-white'
                       : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  {st.replace('_', ' ')}
+                  {st === 'all' ? t('provider.filterAll') : t(`statuses.${st}`)}
                 </button>
               )
             )}
@@ -673,14 +674,14 @@ export function ProviderDashboard() {
           <div className="mt-4">
             <EmptyState
               icon={Package}
-              title="No listings in this view"
-              description="Post a surplus food batch to notify verified NGOs and shelters nearby."
+              title={t('provider.emptyListingsTitle')}
+              description={t('provider.emptyListingsDesc')}
             />
           </div>
         ) : (
           <div className="mt-4 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {visibleListings.map((item) => {
-              const urgency = getUrgencyMeta(item.expires_at);
+              const urgency = getUrgencyMeta(item.expires_at, t);
               return (
                 <div key={item.id} className="card flex flex-col overflow-hidden">
                   <div className="relative">
@@ -695,7 +696,7 @@ export function ProviderDashboard() {
                   </div>
                   <div className="flex flex-1 flex-col p-4">
                     <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                      <span>{item.category}</span>
+                      <span>{t(`categories.${item.category}`) !== `categories.${item.category}` ? t(`categories.${item.category}`) : item.category}</span>
                       <span className="inline-flex items-center gap-1 text-amber-700">
                         <Clock className="h-3 w-3" />
                         {urgency.timeLeftText}
@@ -703,8 +704,8 @@ export function ProviderDashboard() {
                     </div>
                     <h3 className="mt-1.5 text-sm font-bold text-charcoal">{item.title}</h3>
                     <p className="mt-1 text-xs font-semibold text-forest-700">
-                      {item.servings_estimate} servings ({item.quantity_value}{' '}
-                      {item.quantity_unit})
+                      {t('common.servingsCount', { count: item.servings_estimate })} ({item.quantity_value}{' '}
+                      {t(`units.${item.quantity_unit}`) !== `units.${item.quantity_unit}` ? t(`units.${item.quantity_unit}`) : item.quantity_unit})
                     </p>
                     <div className="mt-2 flex items-center gap-1 text-xs text-slate-500">
                       <MapPin className="h-3.5 w-3.5 shrink-0" />
@@ -721,19 +722,19 @@ export function ProviderDashboard() {
                               className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:text-forest-800"
                             >
                               <Pencil className="h-3.5 w-3.5" />
-                              Edit
+                              {t('common.edit')}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleExpire(item.id)}
                               className="text-xs font-semibold text-slate-500 hover:text-charcoal"
                             >
-                              Mark Expired
+                              {t('provider.markExpired')}
                             </button>
                           </>
                         ) : (
                           <span className="text-[11px] text-slate-400">
-                            Posted {formatRelativeTime(item.created_at)}
+                            {t('provider.postedAgo', { time: formatRelativeTime(item.created_at, t) })}
                           </span>
                         )}
                       </div>
@@ -745,7 +746,7 @@ export function ProviderDashboard() {
                           className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-800"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          Delete
+                          {t('common.delete')}
                         </button>
                       )}
                     </div>

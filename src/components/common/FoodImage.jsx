@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Utensils } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 
 export function FoodImage({ src, alt, className = 'h-44 w-full object-cover' }) {
   const [failed, setFailed] = useState(false);
+  const { t } = useLanguage();
 
   if (!src || failed) {
     return (
@@ -13,7 +15,7 @@ export function FoodImage({ src, alt, className = 'h-44 w-full object-cover' }) 
           <Utensils className="h-6 w-6" />
         </div>
         <span className="mt-2 text-xs font-medium text-forest-700/80">
-          Surplus Food Batch
+          {t('common.surplusFoodBatch')}
         </span>
       </div>
     );

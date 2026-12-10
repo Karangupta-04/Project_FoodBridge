@@ -40,7 +40,7 @@ export const ROLE_META = {
   },
 };
 
-export function getUrgencyMeta(expiresAt) {
+export function getUrgencyMeta(expiresAt, t = null) {
   const now = Date.now();
   const exp = new Date(expiresAt).getTime();
   const diffMs = exp - now;
@@ -49,8 +49,8 @@ export function getUrgencyMeta(expiresAt) {
   if (diffMs <= 0) {
     return {
       level: 'expired',
-      label: 'Expired',
-      timeLeftText: 'Pickup window closed',
+      label: t ? t('urgency.expired') : 'Expired',
+      timeLeftText: t ? t('common.pickupWindowClosed') : 'Pickup window closed',
       badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
       markerColor: '#64748B',
     };
@@ -58,13 +58,20 @@ export function getUrgencyMeta(expiresAt) {
 
   const hours = Math.floor(diffMins / 60);
   const mins = diffMins % 60;
+  const mSafe = Math.max(1, mins);
   const timeLeftText =
-    hours > 0 ? `${hours}h ${mins}m left` : `${Math.max(1, mins)}m left`;
+    hours > 0
+      ? t
+        ? t('common.hoursMinsLeft', { h: hours, m: mins })
+        : `${hours}h ${mins}m left`
+      : t
+      ? t('common.minsLeft', { m: mSafe })
+      : `${mSafe}m left`;
 
   if (diffMins <= 120) {
     return {
       level: 'critical',
-      label: 'Critical Urgency',
+      label: t ? t('urgency.critical') : 'Critical Urgency',
       timeLeftText,
       badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
       markerColor: '#D97706',
@@ -74,7 +81,7 @@ export function getUrgencyMeta(expiresAt) {
   if (diffMins <= 240) {
     return {
       level: 'urgent',
-      label: 'Pickup Soon',
+      label: t ? t('urgency.urgent') : 'Pickup Soon',
       timeLeftText,
       badgeClass: 'bg-urgency-light text-urgency-dark border-amber-200',
       markerColor: '#EAB308',
@@ -83,7 +90,7 @@ export function getUrgencyMeta(expiresAt) {
 
   return {
     level: 'standard',
-    label: 'Fresh Window',
+    label: t ? t('urgency.standard') : 'Fresh Window',
     timeLeftText,
     badgeClass: 'bg-forest-50 text-forest-700 border-forest-200',
     markerColor: '#176B4D',
@@ -147,16 +154,16 @@ export function calculateDistanceKm(lat1, lon1, lat2, lon2) {
   return Math.round(R * c * 10) / 10;
 }
 
-export function formatRelativeTime(isoString) {
+export function formatRelativeTime(isoString, t = null) {
   if (!isoString) return '';
   const diffSec = Math.floor((Date.now() - new Date(isoString).getTime()) / 1000);
-  if (diffSec < 60) return 'Just now';
+  if (diffSec < 60) return t ? t('common.justNow') : 'Just now';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 60) return t ? t('common.minsAgo', { n: diffMin }) : `${diffMin}m ago`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 24) return t ? t('common.hoursAgo', { n: diffHr }) : `${diffHr}h ago`;
   const diffDays = Math.floor(diffHr / 24);
-  return `${diffDays}d ago`;
+  return t ? t('common.daysAgo', { n: diffDays }) : `${diffDays}d ago`;
 }
 
 export function formatDateTime(isoString) {

@@ -1,9 +1,11 @@
 import { AlertCircle, ShieldAlert, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 export function VerificationBanner() {
   const { profile, isLiveBackend, signInAsDemoPersona } = useAuth();
+  const { t } = useLanguage();
 
   if (!profile || profile.verification_status === 'verified') return null;
 
@@ -26,14 +28,10 @@ export function VerificationBanner() {
           )}
           <div>
             <p className="text-sm font-bold">
-              {isRejected
-                ? 'Organization Verification Declined'
-                : 'Account Pending Admin Verification'}
+              {isRejected ? t('verification.declinedTitle') : t('verification.pendingTitle')}
             </p>
             <p className="mt-0.5 text-xs opacity-90">
-              {isRejected
-                ? 'Please contact FoodBridge Trust & Safety or update your organization registration ID.'
-                : 'You can explore the platform now. Publishing surplus listings or requesting food unlocks once an Administrator verifies your organization.'}
+              {isRejected ? t('verification.declinedDesc') : t('verification.pendingDesc')}
             </p>
           </div>
         </div>
@@ -44,7 +42,7 @@ export function VerificationBanner() {
             onClick={() => signInAsDemoPersona('demo-admin-1')}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-charcoal shadow-sm ring-1 ring-amber-300 transition hover:bg-amber-50"
           >
-            Switch to Admin to Verify
+            {t('verification.switchToAdmin')}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         )}
@@ -54,7 +52,7 @@ export function VerificationBanner() {
             to="/profile"
             className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-charcoal shadow-sm"
           >
-            Review Profile
+            {t('verification.reviewProfile')}
           </Link>
         )}
       </div>

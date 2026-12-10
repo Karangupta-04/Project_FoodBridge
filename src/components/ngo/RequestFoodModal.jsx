@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Truck, Store, AlertCircle, MapPin, Navigation } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import {
   calculateDistanceKm,
   getUrgencyMeta,
@@ -11,13 +12,14 @@ import { FoodBridgeMap } from '../map/FoodBridgeMap';
 
 export function RequestFoodModal({ listing, onClose, onSubmitted }) {
   const { profile } = useAuth();
+  const { t } = useLanguage();
   const [servings, setServings] = useState(listing.servings_estimate || 10);
   const [deliveryPref, setDeliveryPref] = useState('volunteer');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const urgency = getUrgencyMeta(listing.expires_at);
+  const urgency = getUrgencyMeta(listing.expires_at, t);
   const distanceKm = profile
     ? calculateDistanceKm(
         profile.latitude,
@@ -42,7 +44,7 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
       });
       onSubmitted?.();
     } catch (err) {
-      setError(err.message || 'Could not submit request.');
+      setError(err.message || t('ngo.requestError'));
     } finally {
       setSubmitting(false);
     }
@@ -59,7 +61,7 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
               {urgency.timeLeftText}
             </span>
             <h2 className="mt-2 text-lg font-extrabold text-charcoal">
-              Request Surplus Food
+              {t('ngo.modalTitle')}
             </h2>
             <p className="text-xs text-slate-500">
               {listing.title} &middot; {listing.provider?.organization_name}
@@ -84,7 +86,7 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
             <div className="flex items-center gap-2">
               {distanceKm !== null && (
                 <span className="rounded-full bg-forest-50 px-2 py-0.5 text-[11px] font-bold text-forest-700">
-                  {distanceKm} km away
+                  {t('common.kmAway', { distance: distanceKm })}
                 </span>
               )}
               {hasCoords && (
@@ -97,7 +99,7 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-forest-700 hover:underline"
                 >
                   <Navigation className="h-3 w-3" />
-                  Directions
+                  {t('common.directions')}
                 </a>
               )}
             </div>
@@ -124,7 +126,7 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-              Servings Needed (Max {listing.servings_estimate})
+              {t('ngo.servingsNeeded', { max: listing.servings_estimate })}
             </label>
             <input
               type="number"
@@ -139,7 +141,7 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-              Pickup / Delivery Method
+              {t('ngo.deliveryMethod')}
             </label>
             <div className="grid grid-cols-2 gap-3">
               <button
@@ -153,9 +155,9 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
               >
                 <Truck className="h-4 w-4 shrink-0" />
                 <div>
-                  <div>Riding Savior Delivery</div>
+                  <div>{t('ngo.ridingSaviorDelivery')}</div>
                   <div className="text-[10px] font-normal text-slate-500">
-                    Dispatch a Riding Savior
+                    {t('ngo.dispatchRidingSavior')}
                   </div>
                 </div>
               </button>
@@ -171,9 +173,9 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
               >
                 <Store className="h-4 w-4 shrink-0" />
                 <div>
-                  <div>NGO Self-Pickup</div>
+                  <div>{t('ngo.ngoSelfPickup')}</div>
                   <div className="text-[10px] font-normal text-slate-500">
-                    Our team collects directly
+                    {t('ngo.teamCollectsDirectly')}
                   </div>
                 </div>
               </button>
@@ -182,23 +184,23 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-              Coordinator Note (Meal distribution plan or ETA)
+              {t('ngo.coordinatorNote')}
             </label>
             <textarea
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., Needed for tonight's 8:30 PM shelter dinner; we have thermal boxes ready."
+              placeholder={t('ngo.coordinatorPlaceholder')}
               className="input-field"
             />
           </div>
 
           <div className="flex justify-end gap-2.5 pt-2">
             <button type="button" onClick={onClose} className="btn-secondary">
-              Cancel
+              {t('common.cancel')}
             </button>
             <button type="submit" disabled={submitting} className="btn-primary">
-              {submitting ? 'Submitting...' : 'Submit Request'}
+              {submitting ? t('ngo.submitting') : t('ngo.submitRequest')}
             </button>
           </div>
         </form>

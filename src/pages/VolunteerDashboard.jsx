@@ -10,6 +10,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
 import {
   calculateDistanceKm,
@@ -23,6 +24,7 @@ import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function VolunteerDashboard() {
   const { profile } = useAuth();
+  const { t } = useLanguage();
   const [tasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
   const [deliveryNotes, setDeliveryNotes] = useState({});
@@ -118,37 +120,37 @@ export function VolunteerDashboard() {
 
       <div>
         <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-          Riding Savior Logistics Hub
+          {t('volunteer.hubLabel')}
         </p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
-          {profile?.full_name} &middot; {profile?.organization_name || 'Riding Savior'}
+          {profile?.full_name} &middot; {profile?.organization_name || t('volunteer.defaultFleetLabel')}
         </h1>
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
-          label="Open Pickups"
+          label={t('volunteer.openPickups')}
           value={openMissions.length}
-          hint="Ready to claim now"
+          hint={t('volunteer.openPickupsHint')}
           icon={Clock}
           accent="urgency"
         />
         <StatCard
-          label="My Active Runs"
+          label={t('volunteer.myActiveRuns')}
           value={myActive.length}
-          hint="Claimed or en route"
+          hint={t('volunteer.myActiveRunsHint')}
           icon={Truck}
         />
         <StatCard
-          label="Completed Runs"
+          label={t('volunteer.completedRuns')}
           value={myCompleted.length}
-          hint="Verified handoffs"
+          hint={t('volunteer.completedRunsHint')}
           icon={CheckCircle2}
         />
         <StatCard
-          label="Meals Delivered"
+          label={t('volunteer.mealsDelivered')}
           value={mealsDelivered}
-          hint="Direct community impact"
+          hint={t('volunteer.mealsDeliveredHint')}
           icon={PackageCheck}
         />
       </div>
@@ -159,12 +161,11 @@ export function VolunteerDashboard() {
           {/* Active Runs */}
           <section>
             <h2 className="text-lg font-extrabold text-charcoal">
-              My Active Rescue Runs ({myActive.length})
+              {t('volunteer.myActiveHeading', { count: myActive.length })}
             </h2>
             {myActive.length === 0 ? (
               <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-500">
-                You have no active pickups right now. Claim an open mission below to begin
-                transport.
+                {t('volunteer.noActiveRuns')}
               </div>
             ) : (
               <div className="mt-3 space-y-4">
@@ -189,7 +190,7 @@ export function VolunteerDashboard() {
                         <StatusBadge status={task.status} />
                         {dist !== null && (
                           <span className="text-xs font-bold text-forest-700">
-                            Route distance: {dist} km
+                            {t('volunteer.routeDistance', { km: dist })}
                           </span>
                         )}
                       </div>
@@ -200,7 +201,7 @@ export function VolunteerDashboard() {
                       <div className="mt-3 grid gap-3 rounded-xl bg-canvas p-3.5 text-xs sm:grid-cols-2">
                         <div>
                           <span className="font-bold uppercase tracking-wider text-forest-700">
-                            1. Pickup From
+                            {t('volunteer.pickupFrom')}
                           </span>
                           <p className="mt-1 font-semibold text-charcoal">
                             {task.provider?.organization_name}
@@ -210,7 +211,7 @@ export function VolunteerDashboard() {
                           </p>
                           {task.listing?.pickup_instructions && (
                             <p className="mt-1 text-[11px] italic text-slate-500">
-                              Note: {task.listing.pickup_instructions}
+                              {t('volunteer.notePrefix')} {task.listing.pickup_instructions}
                             </p>
                           )}
                           <p className="mt-1 inline-flex items-center gap-1 text-slate-600">
@@ -220,7 +221,7 @@ export function VolunteerDashboard() {
 
                         <div>
                           <span className="font-bold uppercase tracking-wider text-sky-700">
-                            2. Deliver To
+                            {t('volunteer.deliverTo')}
                           </span>
                           <p className="mt-1 font-semibold text-charcoal">
                             {task.ngo?.organization_name}
@@ -244,7 +245,7 @@ export function VolunteerDashboard() {
                                 [task.id]: e.target.value,
                               }))
                             }
-                            placeholder="Optional handoff note (e.g. received by warden)..."
+                            placeholder={t('volunteer.handoffNotePlaceholder')}
                             className="input-field text-xs"
                           />
                         </div>
@@ -262,7 +263,7 @@ export function VolunteerDashboard() {
                             className="btn-primary flex-1 py-2 text-xs"
                           >
                             <Truck className="h-4 w-4" />
-                            Confirm Food Picked Up (En Route)
+                            {t('volunteer.confirmPickedUp')}
                           </button>
                         )}
                         {task.status === 'picked_up' && (
@@ -276,7 +277,7 @@ export function VolunteerDashboard() {
                             className="btn-primary flex-1 py-2 text-xs"
                           >
                             <CheckCircle2 className="h-4 w-4" />
-                            Mark Delivered to NGO
+                            {t('volunteer.markDelivered')}
                           </button>
                         )}
                       </div>
@@ -290,7 +291,7 @@ export function VolunteerDashboard() {
           {/* Open Missions */}
           <section>
             <h2 className="text-lg font-extrabold text-charcoal">
-              Available Rescue Missions ({openMissions.length})
+              {t('volunteer.availableMissionsHeading', { count: openMissions.length })}
             </h2>
 
             {loading ? (
@@ -299,14 +300,14 @@ export function VolunteerDashboard() {
               <div className="mt-3">
                 <EmptyState
                   icon={Navigation}
-                  title="All approved deliveries are covered"
-                  description="When a food provider approves an NGO request needing courier transport, it appears here automatically."
+                  title={t('volunteer.allCoveredTitle')}
+                  description={t('volunteer.allCoveredDesc')}
                 />
               </div>
             ) : (
               <div className="mt-3 space-y-4">
                 {openMissions.map((task) => {
-                  const urgency = getUrgencyMeta(task.listing?.expires_at);
+                  const urgency = getUrgencyMeta(task.listing?.expires_at, t);
                   const dist = calculateDistanceKm(
                     task.listing?.latitude || task.provider?.latitude,
                     task.listing?.longitude || task.provider?.longitude,
@@ -334,9 +335,12 @@ export function VolunteerDashboard() {
                           </span>
                         </div>
                         <span className="text-xs font-bold text-charcoal">
-                          {task.request?.requested_servings ||
-                            task.listing?.servings_estimate}{' '}
-                          servings {dist !== null ? `• ${dist} km route` : ''}
+                          {t('common.servingsCount', {
+                            count:
+                              task.request?.requested_servings ||
+                              task.listing?.servings_estimate,
+                          })}{' '}
+                          {dist !== null ? t('volunteer.routeKmSuffix', { km: dist }) : ''}
                         </span>
                       </div>
 
@@ -347,19 +351,19 @@ export function VolunteerDashboard() {
                       <div className="mt-2 flex flex-col gap-1 text-xs text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
                           <MapPin className="h-3.5 w-3.5 text-forest-600" />
-                          <strong>Pickup:</strong> {task.provider?.organization_name} (
+                          <strong>{t('volunteer.pickupLabel')}</strong> {task.provider?.organization_name} (
                           {task.listing?.pickup_address})
                         </span>
                         <span className="inline-flex items-center gap-1.5">
                           <Navigation className="h-3.5 w-3.5 text-sky-600" />
-                          <strong>Drop-off:</strong> {task.ngo?.organization_name} (
+                          <strong>{t('volunteer.dropoffLabel')}</strong> {task.ngo?.organization_name} (
                           {task.ngo?.address})
                         </span>
                       </div>
 
                       <div className="mt-4 flex items-center justify-between">
                         <span className="text-[11px] text-slate-400">
-                          Created {formatRelativeTime(task.created_at)}
+                          {t('volunteer.createdAgo', { time: formatRelativeTime(task.created_at, t) })}
                         </span>
                         <button
                           type="button"
@@ -370,7 +374,7 @@ export function VolunteerDashboard() {
                           }}
                           className="btn-primary py-2 text-xs"
                         >
-                          Claim Pickup Mission
+                          {t('volunteer.claimMission')}
                         </button>
                       </div>
                     </div>
@@ -384,7 +388,7 @@ export function VolunteerDashboard() {
           {myCompleted.length > 0 && (
             <section>
               <h2 className="text-lg font-extrabold text-charcoal">
-                Completed Deliveries
+                {t('volunteer.completedDeliveries')}
               </h2>
               <div className="mt-3 space-y-3">
                 {myCompleted.map((task) => (
@@ -402,12 +406,14 @@ export function VolunteerDashboard() {
                       <p className="mt-1 text-xs text-slate-500">
                         {task.provider?.organization_name} &rarr;{' '}
                         {task.ngo?.organization_name} &middot;{' '}
-                        {task.delivery_notes || 'Completed'}
+                        {task.delivery_notes || t('volunteer.completedFallback')}
                       </p>
                     </div>
                     <span className="text-xs font-semibold text-forest-700">
-                      +{task.request?.requested_servings || task.listing?.servings_estimate}{' '}
-                      meals
+                      {t('volunteer.mealsPlus', {
+                        count:
+                          task.request?.requested_servings || task.listing?.servings_estimate,
+                      })}
                     </span>
                   </div>
                 ))}
@@ -422,12 +428,12 @@ export function VolunteerDashboard() {
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-                  Route Preview
+                  {t('volunteer.routePreview')}
                 </p>
                 <p className="text-sm font-bold text-charcoal">
                   {selectedTask
                     ? `${selectedTask.provider?.organization_name} → ${selectedTask.ngo?.organization_name}`
-                    : 'Select any mission to view route'}
+                    : t('volunteer.selectMissionHint')}
                 </p>
               </div>
             </div>
@@ -449,7 +455,7 @@ export function VolunteerDashboard() {
                   className="btn-secondary justify-center py-2 text-xs"
                 >
                   <MapPin className="h-3.5 w-3.5 text-forest-600" />
-                  Pickup Nav
+                  {t('volunteer.pickupNav')}
                   <ExternalLink className="h-3 w-3 opacity-70" />
                 </a>
                 <a
@@ -461,7 +467,7 @@ export function VolunteerDashboard() {
                   className="btn-secondary justify-center py-2 text-xs"
                 >
                   <Navigation className="h-3.5 w-3.5 text-sky-600" />
-                  Drop-off Nav
+                  {t('volunteer.dropoffNav')}
                   <ExternalLink className="h-3 w-3 opacity-70" />
                 </a>
               </div>

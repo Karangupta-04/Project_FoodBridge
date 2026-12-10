@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { dataService } from '../services/dataService';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import {
   FOOD_CATEGORIES,
   getUrgencyMeta,
@@ -32,6 +33,7 @@ import { RequestFoodModal } from '../components/ngo/RequestFoodModal';
 
 export function ExplorePage() {
   const { profile } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const [listings, setListings] = useState([]);
@@ -136,7 +138,7 @@ export function ExplorePage() {
     if (profile.role !== 'ngo') {
       setToast({
         type: 'info',
-        message: 'Switch to an NGO / Shelter account to submit food requests.',
+        message: t('explore.ngoOnlyToast'),
       });
       return;
     }
@@ -164,11 +166,10 @@ export function ExplorePage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
-            Live Surplus Food Discovery
+            {t('explore.title')}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Search any area, detect your current locality, and request nearby surplus batches
-            before they expire.
+            {t('explore.subtitle')}
           </p>
         </div>
 
@@ -182,7 +183,7 @@ export function ExplorePage() {
                 : 'text-slate-600 hover:bg-slate-50'
             }`}
           >
-            Split View
+            {t('explore.splitView')}
           </button>
           <button
             type="button"
@@ -194,7 +195,7 @@ export function ExplorePage() {
             }`}
           >
             <List className="h-3.5 w-3.5" />
-            List
+            {t('explore.list')}
           </button>
           <button
             type="button"
@@ -206,7 +207,7 @@ export function ExplorePage() {
             }`}
           >
             <MapIcon className="h-3.5 w-3.5" />
-            Map
+            {t('explore.map')}
           </button>
         </div>
       </div>
@@ -215,7 +216,7 @@ export function ExplorePage() {
         <div className="mt-4 flex items-center justify-between rounded-xl border border-amber-200 bg-urgency-light px-4 py-3 text-xs font-semibold text-amber-950">
           <span>{toast.message}</span>
           <button type="button" onClick={() => setToast(null)} className="underline">
-            Dismiss
+            {t('common.dismiss')}
           </button>
         </div>
       )}
@@ -226,17 +227,17 @@ export function ExplorePage() {
           <div className="flex items-center gap-2 text-forest-800 dark:text-forest-200">
             <Crosshair className="h-4 w-4 shrink-0 text-forest-600" />
             <span>
-              Distances sorted from:{' '}
+              {t('explore.distancesSortedFrom')}{' '}
               <strong className="font-bold">
                 {referenceLocation.address || referenceLocation.label}
               </strong>{' '}
               <span className="text-[11px] opacity-80">
                 (
                 {referenceLocation.source === 'gps'
-                  ? 'Live GPS'
+                  ? t('explore.sourceGps')
                   : referenceLocation.source === 'search'
-                  ? 'Searched Area'
-                  : 'Saved Profile'}
+                  ? t('explore.sourceSearch')
+                  : t('explore.sourceProfile')}
                 )
               </span>
             </span>
@@ -248,7 +249,7 @@ export function ExplorePage() {
               className="inline-flex items-center gap-1 font-bold text-forest-700 hover:underline dark:text-forest-300"
             >
               <RotateCcw className="h-3 w-3" />
-              Reset location
+              {t('explore.resetLocation')}
             </button>
           )}
         </div>
@@ -263,7 +264,7 @@ export function ExplorePage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter meal, kitchen, locality..."
+              placeholder={t('explore.searchPlaceholder')}
               className="input-field pl-10"
             />
           </div>
@@ -275,10 +276,10 @@ export function ExplorePage() {
               onChange={(e) => setCategory(e.target.value)}
               className="input-field"
             >
-              <option value="All">All Categories</option>
+              <option value="All">{t('explore.allCategories')}</option>
               {FOOD_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
-                  {c}
+                  {t(`categories.${c}`) !== `categories.${c}` ? t(`categories.${c}`) : c}
                 </option>
               ))}
             </select>
@@ -290,22 +291,22 @@ export function ExplorePage() {
                 <select
                   value={radiusKm}
                   onChange={(e) => setRadiusKm(e.target.value)}
-                  aria-label="Filter by distance radius"
+                  aria-label={t('explore.anyDistance')}
                   className="input-field w-auto py-2 text-xs font-semibold"
                 >
-                  <option value="all">Any distance</option>
-                  <option value="2">Within 2 km</option>
-                  <option value="5">Within 5 km</option>
-                  <option value="10">Within 10 km</option>
+                  <option value="all">{t('explore.anyDistance')}</option>
+                  <option value="2">{t('explore.withinKm', { km: 2 })}</option>
+                  <option value="5">{t('explore.withinKm', { km: 5 })}</option>
+                  <option value="10">{t('explore.withinKm', { km: 10 })}</option>
                 </select>
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
-                  aria-label="Sort listings"
+                  aria-label={t('explore.nearestFirst')}
                   className="input-field w-auto py-2 text-xs font-semibold"
                 >
-                  <option value="nearest">Nearest First</option>
-                  <option value="urgency">Expiring Soon</option>
+                  <option value="nearest">{t('explore.nearestFirst')}</option>
+                  <option value="urgency">{t('explore.expiringSoon')}</option>
                 </select>
               </>
             )}
@@ -316,7 +317,7 @@ export function ExplorePage() {
                 onChange={(e) => setVegOnly(e.target.checked)}
                 className="rounded text-forest-600 focus:ring-forest-500"
               />
-              Veg
+              {t('explore.veg')}
             </label>
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-charcoal">
               <input
@@ -325,7 +326,7 @@ export function ExplorePage() {
                 onChange={(e) => setUrgentOnly(e.target.checked)}
                 className="rounded text-amber-600 focus:ring-amber-500"
               />
-              &lt;4h
+              {t('explore.under4h')}
             </label>
           </div>
         </div>
@@ -349,8 +350,8 @@ export function ExplorePage() {
               {enrichedAndFiltered.length === 0 ? (
                 <EmptyState
                   icon={Utensils}
-                  title="No matching surplus food batches"
-                  description="Try expanding your distance radius or clearing your dietary/category filters."
+                  title={t('explore.emptyTitle')}
+                  description={t('explore.emptyDesc')}
                   action={
                     <button
                       type="button"
@@ -363,14 +364,14 @@ export function ExplorePage() {
                       }}
                       className="btn-secondary"
                     >
-                      Clear All Filters
+                      {t('explore.clearFilters')}
                     </button>
                   }
                 />
               ) : (
                 <div className="grid gap-5 sm:grid-cols-2">
                   {enrichedAndFiltered.map((item) => {
-                    const urgency = getUrgencyMeta(item.expires_at);
+                    const urgency = getUrgencyMeta(item.expires_at, t);
                     const isHighlighted = highlightedId === item.id;
 
                     return (
@@ -398,7 +399,7 @@ export function ExplorePage() {
                           </span>
                           {item._distanceKm !== null && (
                             <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-extrabold text-charcoal shadow-sm">
-                              {item._distanceKm} km
+                              {item._distanceKm} {t('common.km')}
                             </span>
                           )}
                         </div>
@@ -406,7 +407,7 @@ export function ExplorePage() {
                         <div className="flex flex-1 flex-col p-4">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-semibold text-forest-600">
-                              {item.category}
+                              {t(`categories.${item.category}`) !== `categories.${item.category}` ? t(`categories.${item.category}`) : item.category}
                             </span>
                             <StatusBadge status={item.status} />
                           </div>
@@ -422,7 +423,7 @@ export function ExplorePage() {
                                 key={tag}
                                 className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
                               >
-                                {tag}
+                                {t(`dietary.${tag}`) !== `dietary.${tag}` ? t(`dietary.${tag}`) : tag}
                               </span>
                             ))}
                           </div>
@@ -431,11 +432,11 @@ export function ExplorePage() {
                             <div className="flex items-center justify-between">
                               <span className="inline-flex items-center gap-1 font-semibold text-charcoal">
                                 <ShieldCheck className="h-3.5 w-3.5 text-forest-600" />
-                                {item.provider?.organization_name || 'Verified Provider'}
+                                {item.provider?.organization_name || t('common.verifiedProvider')}
                               </span>
                               <span className="font-bold text-forest-700">
-                                {item.servings_estimate} servings ({item.quantity_value}{' '}
-                                {item.quantity_unit})
+                                {t('common.servingsCount', { count: item.servings_estimate })} ({item.quantity_value}{' '}
+                                {t(`units.${item.quantity_unit}`) !== `units.${item.quantity_unit}` ? t(`units.${item.quantity_unit}`) : item.quantity_unit})
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-2 text-slate-500">
@@ -448,7 +449,7 @@ export function ExplorePage() {
                                 onClick={() => handleFocusOnMap(item)}
                                 className="shrink-0 text-[11px] font-bold text-forest-700 hover:underline"
                               >
-                                Pin
+                                {t('explore.pin')}
                               </button>
                             </div>
                           </div>
@@ -460,14 +461,14 @@ export function ExplorePage() {
                               className="btn-secondary px-3 py-2 text-xs"
                             >
                               <Eye className="h-3.5 w-3.5" />
-                              Details
+                              {t('explore.details')}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleRequestClick(item)}
                               className="btn-primary flex-1 py-2 text-xs"
                             >
-                              Request Food Batch
+                              {t('explore.requestFoodBatch')}
                             </button>
                           </div>
                         </div>
@@ -484,17 +485,17 @@ export function ExplorePage() {
               <div className="sticky top-20 card p-3.5">
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
                   <span className="text-xs font-bold text-charcoal">
-                    Interactive Surplus Map ({enrichedAndFiltered.length})
+                    {t('explore.interactiveMapTitle', { count: enrichedAndFiltered.length })}
                   </span>
                   <div className="flex items-center gap-3 text-[11px] text-slate-500">
                     <span className="inline-flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-full bg-forest-600" /> Fresh
+                      <span className="h-2.5 w-2.5 rounded-full bg-forest-600" /> {t('explore.freshLegend')}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Urgent
+                      <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> {t('explore.urgentLegend')}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> GPS
+                      <span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> {t('explore.gpsLegend')}
                     </span>
                   </div>
                 </div>
@@ -515,13 +516,13 @@ export function ExplorePage() {
                   focusCoordinates={focusCoords}
                   enableSearch={true}
                   enableCurrentLocation={true}
-                  searchPlaceholder="Jump to area, sector, landmark, or PIN code..."
+                  searchPlaceholder={t('explore.mapSearchPlaceholder')}
                   heightClass={viewMode === 'map' ? 'h-[560px]' : 'h-[520px]'}
                   onCurrentLocation={(loc) => {
                     setOverrideLocation({
                       latitude: loc.latitude,
                       longitude: loc.longitude,
-                      label: loc.locality || 'Your Current Location',
+                      label: loc.locality || t('explore.yourCurrentLocation'),
                       address: loc.address || `${loc.locality || ''} ${loc.city || ''}`.trim(),
                       source: 'gps',
                     });
@@ -552,11 +553,11 @@ export function ExplorePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={detailListing.status} />
                   <span className="text-xs font-bold text-forest-700">
-                    {detailListing.category}
+                    {t(`categories.${detailListing.category}`) !== `categories.${detailListing.category}` ? t(`categories.${detailListing.category}`) : detailListing.category}
                   </span>
                   {detailListing._distanceKm !== null && (
                     <span className="rounded-full bg-forest-50 px-2.5 py-0.5 text-[11px] font-bold text-forest-700">
-                      {detailListing._distanceKm} km away
+                      {t('common.kmAway', { distance: detailListing._distanceKm })}
                     </span>
                   )}
                 </div>
@@ -564,7 +565,9 @@ export function ExplorePage() {
                   {detailListing.title}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Listed by {detailListing.provider?.organization_name || 'Verified Provider'}
+                  {t('explore.listedBy', {
+                    provider: detailListing.provider?.organization_name || t('common.verifiedProvider'),
+                  })}
                 </p>
               </div>
               <button
@@ -584,29 +587,29 @@ export function ExplorePage() {
               />
               <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-canvas p-4 text-xs dark:border-slate-700 dark:bg-[#101A16]">
                 <div>
-                  <span className="font-bold text-slate-500">Servings &amp; Quantity:</span>{' '}
+                  <span className="font-bold text-slate-500">{t('explore.servingsAndQty')}</span>{' '}
                   <span className="font-bold text-forest-700">
-                    {detailListing.servings_estimate} servings ({detailListing.quantity_value}{' '}
-                    {detailListing.quantity_unit})
+                    {t('common.servingsCount', { count: detailListing.servings_estimate })} ({detailListing.quantity_value}{' '}
+                    {t(`units.${detailListing.quantity_unit}`) !== `units.${detailListing.quantity_unit}` ? t(`units.${detailListing.quantity_unit}`) : detailListing.quantity_unit})
                   </span>
                 </div>
                 <div>
-                  <span className="font-bold text-slate-500">Prepared:</span>{' '}
+                  <span className="font-bold text-slate-500">{t('explore.prepared')}</span>{' '}
                   <span className="text-charcoal">{formatDateTime(detailListing.prepared_at)}</span>
                 </div>
                 <div>
-                  <span className="font-bold text-slate-500">Best Before:</span>{' '}
+                  <span className="font-bold text-slate-500">{t('explore.bestBefore')}</span>{' '}
                   <span className="font-semibold text-amber-700">
                     {formatDateTime(detailListing.expires_at)}
                   </span>
                 </div>
                 <div>
-                  <span className="font-bold text-slate-500">Pickup Address:</span>{' '}
+                  <span className="font-bold text-slate-500">{t('explore.pickupAddress')}</span>{' '}
                   <span className="text-charcoal">{detailListing.pickup_address}</span>
                 </div>
                 {detailListing.pickup_instructions && (
                   <div>
-                    <span className="font-bold text-slate-500">Instructions:</span>{' '}
+                    <span className="font-bold text-slate-500">{t('explore.instructions')}</span>{' '}
                     <span className="italic text-charcoal">
                       {detailListing.pickup_instructions}
                     </span>
@@ -622,7 +625,7 @@ export function ExplorePage() {
             {isValidCoordinates(detailListing.latitude, detailListing.longitude) && (
               <div className="mt-4">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-bold text-charcoal">Pickup Location Map</span>
+                  <span className="text-xs font-bold text-charcoal">{t('explore.pickupLocationMap')}</span>
                   <a
                     href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
                       `${detailListing.latitude},${detailListing.longitude}`
@@ -632,7 +635,7 @@ export function ExplorePage() {
                     className="inline-flex items-center gap-1 text-xs font-bold text-forest-700 hover:underline"
                   >
                     <Navigation className="h-3.5 w-3.5" />
-                    Open Directions
+                    {t('common.openDirections')}
                   </a>
                 </div>
                 <FoodBridgeMap
@@ -660,14 +663,14 @@ export function ExplorePage() {
                 onClick={() => setDetailListing(null)}
                 className="btn-secondary"
               >
-                Close
+                {t('common.close')}
               </button>
               <button
                 type="button"
                 onClick={() => handleRequestClick(detailListing)}
                 className="btn-primary"
               >
-                Request Food Batch
+                {t('explore.requestFoodBatch')}
               </button>
             </div>
           </div>
@@ -683,8 +686,7 @@ export function ExplorePage() {
             loadData();
             setToast({
               type: 'success',
-              message:
-                'Request submitted! Track approval and delivery status in your NGO Dashboard.',
+              message: t('explore.requestSubmittedToast'),
             });
           }}
         />

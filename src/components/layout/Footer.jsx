@@ -1,9 +1,11 @@
 import { Sprout, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 export function Footer() {
   const { isLiveBackend } = useAuth();
+  const { t } = useLanguage();
 
   return (
     <footer className="mt-16 border-t border-slate-200/80 bg-white">
@@ -14,24 +16,23 @@ export function Footer() {
               <Sprout className="h-4 w-4" />
             </div>
             <span className="text-base font-extrabold text-charcoal">
-              Food<span className="text-forest-600">Bridge</span>
+              {t('common.appNameFirst')}
+              <span className="text-forest-600">{t('common.appNameSecond')}</span>
             </span>
           </div>
-          <p className="mt-2 text-xs text-slate-500">
-            Rescue surplus food. Connect communities. Reduce waste.
-          </p>
+          <p className="mt-2 text-xs text-slate-500">{t('common.tagline')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-slate-600">
           <Link to="/explore" className="hover:text-forest-600">
-            Surplus Map
+            {t('footer.surplusMap')}
           </Link>
           <Link to="/auth" className="hover:text-forest-600">
-            Partner Portal
+            {t('footer.partnerPortal')}
           </Link>
           <span className="inline-flex items-center gap-1.5 text-slate-500">
             <ShieldCheck className="h-4 w-4 text-forest-600" />
-            {isLiveBackend ? 'Supabase PostgreSQL + RLS Active' : 'Local Demo Mode Active'}
+            {isLiveBackend ? t('footer.supabaseActive') : t('footer.demoActive')}
           </span>
         </div>
       </div>
