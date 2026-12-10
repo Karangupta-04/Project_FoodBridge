@@ -239,7 +239,7 @@ export function NgoDashboard() {
                             </span>{' '}
                             &middot; {req.requested_servings} servings &middot;{' '}
                             {req.delivery_preference === 'volunteer'
-                              ? 'Volunteer Courier'
+                              ? 'Riding Savior'
                               : 'Self-Pickup'}
                           </p>
                           {req.listing?.pickup_address && (
@@ -255,7 +255,7 @@ export function NgoDashboard() {
                           )}
                           {req.delivery?.volunteer && (
                             <p className="mt-1 text-xs font-medium text-sky-700">
-                              Assigned Volunteer: {req.delivery.volunteer.full_name} (
+                              Assigned Riding Savior: {req.delivery.volunteer.full_name} (
                               {req.delivery.volunteer.phone})
                             </p>
                           )}

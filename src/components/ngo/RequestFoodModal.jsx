@@ -153,9 +153,9 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
               >
                 <Truck className="h-4 w-4 shrink-0" />
                 <div>
-                  <div>Volunteer Delivery</div>
+                  <div>Riding Savior Delivery</div>
                   <div className="text-[10px] font-normal text-slate-500">
-                    Dispatch community rider
+                    Dispatch a Riding Savior
                   </div>
                 </div>
               </button>

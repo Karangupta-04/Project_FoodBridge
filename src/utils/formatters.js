@@ -27,8 +27,8 @@ export const ROLE_META = {
     dashboardPath: '/dashboard/ngo',
   },
   volunteer: {
-    label: 'Rescue Volunteer',
-    shortLabel: 'Volunteer',
+    label: 'Riding Savior',
+    shortLabel: 'Riding Savior',
     description: 'Community drivers & riders delivering food from providers to NGOs',
     dashboardPath: '/dashboard/volunteer',
   },

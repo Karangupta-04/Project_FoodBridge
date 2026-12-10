@@ -600,7 +600,7 @@ export function ProviderDashboard() {
                     <p className="text-xs font-medium text-forest-700">
                       Requesting {req.requested_servings} servings &middot;{' '}
                       {req.delivery_preference === 'volunteer'
-                        ? 'Needs Volunteer Courier'
+                        ? 'Needs Riding Savior'
                         : 'NGO Self-Pickup'}
                     </p>
                   </div>

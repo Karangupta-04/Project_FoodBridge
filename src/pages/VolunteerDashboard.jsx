@@ -118,10 +118,10 @@ export function VolunteerDashboard() {
 
       <div>
         <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-          Volunteer Logistics Hub
+          Riding Savior Logistics Hub
         </p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
-          {profile?.full_name} &middot; {profile?.organization_name || 'Rescue Courier'}
+          {profile?.full_name} &middot; {profile?.organization_name || 'Riding Savior'}
         </h1>
       </div>
 

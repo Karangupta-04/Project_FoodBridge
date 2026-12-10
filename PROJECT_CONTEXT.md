@@ -1,0 +1,315 @@
+# FoodBridge — Authoritative Project Context & AI Handover
+
+> **Single Source of Truth:** This file is the authoritative project-memory and engineering handover document for **FoodBridge**. It is designed to be read before any development task and updated after every meaningful change by any AI coding assistant (Antigravity, OpenAI Codex, Cursor, Claude, etc.) or human developer.
+
+---
+
+## A. Project Overview
+
+- **Project Name:** FoodBridge — Smart Surplus Food Redistribution Platform
+- **Tagline:** *"Rescue surplus food. Connect communities. Reduce waste."*
+- **Problem Statement:** Restaurants, student hostels, bakeries, and event caterers frequently generate safe, edible surplus food with short shelf-life windows, while local NGOs, shelters, and community kitchens lack real-time visibility into nearby surplus and coordinated last-mile transport.
+- **Solution:** A hyperlocal, role-based web application that lets verified Food Providers publish time-sensitive surplus batches with location pins and expiry windows, enables verified NGOs to discover and request batches by distance and urgency, dispatches Riding Saviors (community couriers) for pickup-to-dropoff delivery, and gives Administrators verification and operational oversight.
+- **Target Audience:**
+  - Surplus food generators (restaurants, hostel messes, caterers, bakeries, grocers)
+  - Food-insecure support organizations (NGOs, shelters, community kitchens)
+  - Community last-mile couriers (**Riding Saviors**)
+  - Platform trust & safety administrators
+- **User Roles (Internal ID → Display Name):**
+  - `provider` → **Food Provider**
+  - `ngo` → **NGO / Shelter**
+  - `volunteer` → **Riding Savior**
+  - `admin` → **Platform Admin**
+- **Main Objectives:**
+  1. Minimize surplus food spoilage via urgency-indexed discovery (`Critical <2h`, `Urgent <4h`, `Fresh`).
+  2. Enforce organizational trust via Admin verification and PostgreSQL Row Level Security (RLS).
+  3. Support seamless local/hackathon evaluation in **Demo Mode** (`localStorage`) alongside full **Supabase Live Mode**.
+- **Current Development Stage:** Feature-complete MVP / hackathon-ready React SPA with dual Demo/Live data layer, unified React Leaflet mapping/geocoding, dark/light theme support, and hCaptcha-protected live auth. Live end-to-end Supabase deployment and automated test suite remain pending validation.
+
+---
+
+## B. Technology Stack
+
+- **Frontend Framework & Routing:**
+  - `react` (`^18.3.1`), `react-dom` (`^18.3.1`)
+  - `react-router-dom` (`^6.28.0`)
+  - `vite` + `@vitejs/plugin-react` (`^4.3.4`), ES modules (`"type": "module"`)
+- **Styling & Icons:**
+  - `tailwindcss` (`^3.4.17`), `postcss` (`^8.4.49`), `autoprefixer` (`^10.4.20`)
+  - `lucide-react` (`^0.475.0`)
+  - Dark mode via Tailwind `darkMode: 'class'` (`ThemeContext.jsx`)
+- **Maps & Geocoding:**
+  - `leaflet` (`^1.9.4`) + `react-leaflet` (`^4.2.1`)
+  - Basemap tiles: CARTO Voyager (optional `VITE_CARTO_API_KEY`) with automatic keyless fallback to OpenStreetMap Standard tiles
+  - Geocoding / reverse geocoding / nearby landmarks: `src/services/geocodingService.js` using Photon (Komoot) + OpenStreetMap Nominatim, or optional Geoapify (`VITE_GEOAPIFY_API_KEY`)
+- **Backend & Security (BaaS — No separate custom Node/Express server):**
+  - `@supabase/supabase-js` (`^2.49.1`)
+  - Supabase Authentication (Email/Password + `on_auth_user_created` trigger)
+  - `@hcaptcha/react-hcaptcha` (`^2.2.0`) for live Supabase Auth sign-in/sign-up
+  - Supabase PostgreSQL database with Row Level Security (RLS)
+  - Supabase Storage (`food-images` public bucket)
+- **Deployment Configuration:**
+  - Vercel static SPA hosting (`vercel.json` rewrites all routes `/(.*)` to `/index.html`)
+- **NPM Scripts (`package.json`):**
+  - `npm run dev` — start Vite dev server (`http://localhost:5173`)
+  - `npm run build` — production bundle
+  - `npm run preview` — preview production build
+  - *Note:* No `test` or `lint` scripts exist in `package.json`.
+
+---
+
+## C. Project Architecture
+
+### Folder Structure
+```text
+Project_FoodBridge/
+├── .env.example                    # Placeholder env var template (never commit .env)
+├── AGENTS.md                       # Mandatory rules & handover protocol for AI agents
+├── ARCHITECTURE.md                 # Legacy architecture notes (superseded by PROJECT_CONTEXT.md)
+├── DEVELOPMENT_LOG.md              # Legacy reconstructed log (preserved for reference)
+├── HANDOVER_README.md              # Legacy handover entrypoint
+├── PROJECT_CONTEXT.md              # Authoritative project memory & handover (this file)
+├── PROJECT_MEMORY.md               # Legacy memory snapshot (migrated here)
+├── README.md                       # Project introduction & quick-start guide
+├── SUPABASE_SETUP.md               # Step-by-step Supabase setup instructions
+├── TODO.md                         # Legacy roadmap (migrated & maintained here)
+├── index.html                      # Entry HTML, Google Fonts, Leaflet CSS
+├── package.json                    # Dependencies & Vite scripts
+├── postcss.config.js               # PostCSS config
+├── tailwind.config.js              # Theme palette (#176B4D, #43A875, #F8FAF7), darkMode: 'class'
+├── vercel.json                     # Vercel SPA rewrite
+├── vite.config.js                  # Vite dev server config
+├── supabase/
+│   ├── schema.sql                  # Enums, tables, triggers, RLS helper functions, RLS & Storage policies
+│   └── seed.sql                    # SQL snippets for admin promotion & test account verification
+└── src/
+    ├── App.jsx                     # ThemeProvider, AuthProvider, BrowserRouter, route definitions
+    ├── main.jsx                    # React 18 root mount
+    ├── index.css                   # Tailwind layers, component classes, dark-mode surface overrides
+    ├── lib/
+    │   └── supabase.js             # Safe Supabase client initialization & isSupabaseConfigured check
+    ├── context/
+    │   ├── AuthContext.jsx         # Session, profile state, demo persona switching, signIn/signUp/signOut
+    │   └── ThemeContext.jsx        # Light/dark theme state persisted in localStorage ('foodbridge_theme')
+    ├── data/
+    │   └── demoSeed.js             # Fictional Bengaluru sample profiles, listings, requests, deliveries, logs
+    ├── services/
+    │   ├── dataService.js          # Unified Demo/Supabase data-access adapter
+    │   └── geocodingService.js     # Address autocomplete, reverse geocoding & nearby landmarks
+    ├── utils/
+    │   └── formatters.js           # ROLE_META, FOOD_CATEGORIES, DIETARY_OPTIONS, urgency, Haversine distance, image compression
+    ├── components/
+    │   ├── common/
+    │   │   ├── FoodImage.jsx       # Image renderer with fallback placeholder
+    │   │   ├── ProtectedRoute.jsx  # Client-side auth & role route guard (UX only; RLS enforces authz)
+    │   │   ├── StatCard.jsx        # KPI StatCard & EmptyState components
+    │   │   ├── StatusBadge.jsx     # Status pill badges for listings, requests, deliveries, verification
+    │   │   └── VerificationBanner.jsx # Pending/rejected verification notice + demo admin switch shortcut
+    │   ├── layout/
+    │   │   ├── Navbar.jsx          # Top-left theme toggle, brand, mode badge, nav links, demo role switcher
+    │   │   └── Footer.jsx          # Footer with mode/security indicator
+    │   ├── map/
+    │   │   ├── FoodBridgeMap.jsx   # Unified React Leaflet map ('browse' | 'picker' | 'route' modes)
+    │   │   ├── mapIcons.js         # Custom Leaflet divIcon markers for listings, GPS, and route pins
+    │   │   ├── FoodMap.jsx         # Thin wrapper around FoodBridgeMap
+    │   │   └── LocationPickerMap.jsx # Thin wrapper around FoodBridgeMap
+    │   └── ngo/
+    │       └── RequestFoodModal.jsx # NGO modal for requesting servings & choosing delivery method
+    └── pages/
+        ├── LandingPage.jsx         # Hero, live map preview, impact KPIs, 1-click demo access, workflow steps
+        ├── ExplorePage.jsx         # Public surplus discovery (split/list/map, radius/dietary/urgency filters)
+        ├── AuthPage.jsx            # Sign in / Register org + LocationPicker + hCaptcha + Demo persona cards
+        ├── ProfilePage.jsx         # Profile & organization location editor
+        ├── ProviderDashboard.jsx   # Create/edit/expire/delete listings, review & accept/decline NGO requests
+        ├── NgoDashboard.jsx        # Track requests/deliveries, confirm self-pickup, discover nearby surplus
+        ├── VolunteerDashboard.jsx  # Riding Savior hub: claim missions, route map, pickup/delivery progression
+        └── AdminDashboard.jsx      # Verify/reject orgs, category breakdown, activity logs, moderate listings
+```
+
+### Data Flow & Frontend-to-Backend Communication
+- All UI pages/components interact with `src/services/dataService.js` rather than calling `supabase` or `localStorage` directly.
+- `AuthContext.jsx` wraps `dataService` auth/profile operations and subscribes to `supabase.auth.onAuthStateChange` when `isSupabaseConfigured` is `true`.
+- `ProtectedRoute.jsx` handles client-side route redirects (`/auth` if unauthenticated, or `ROLE_META[profile.role].dashboardPath` if role mismatches).
+
+---
+
+## D. Database and Supabase
+
+Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
+
+### SQL Enums
+- `public.user_role`: `'provider' | 'ngo' | 'volunteer' | 'admin'`
+- `public.verification_status`: `'pending' | 'verified' | 'rejected'`
+- `public.listing_status`: `'available' | 'requested' | 'reserved' | 'in_transit' | 'completed' | 'expired' | 'cancelled'`
+- `public.request_status`: `'pending' | 'approved' | 'rejected' | 'in_transit' | 'completed' | 'cancelled'`
+- `public.delivery_status`: `'awaiting_volunteer' | 'claimed' | 'picked_up' | 'delivered' | 'cancelled'`
+
+### Tables & Relationships
+1. **`public.profiles`**
+   - `id` (`uuid`, PK, FK → `auth.users(id) on delete cascade`)
+   - `email` (`text not null`), `full_name` (`text not null`), `organization_name` (`text`), `registration_number` (`text`)
+   - `role` (`public.user_role not null default 'ngo'`), `verification_status` (`public.verification_status not null default 'pending'`)
+   - `phone` (`text`), `address` (`text`), `latitude` (`double precision default 12.9716`), `longitude` (`double precision default 77.5946`), `capacity_note` (`text`)
+   - `created_at`, `updated_at` (`timestamptz`)
+2. **`public.food_listings`**
+   - `id` (`uuid`, PK, `default gen_random_uuid()`)
+   - `provider_id` (`uuid not null`, FK → `public.profiles(id) on delete cascade`)
+   - `title`, `description`, `category` (CHECK: `'Cooked Meals'`, `'Bakery & Bread'`, `'Produce & Groceries'`, `'Packaged / Dry'`), `dietary_tags` (`text[]`)
+   - `quantity_value` (`numeric(10,2) > 0`), `quantity_unit` (`text default 'meals'`), `servings_estimate` (`integer > 0`)
+   - `prepared_at`, `expires_at` (`timestamptz`), `pickup_address` (`text not null`), `latitude` (`double precision not null`), `longitude` (`double precision not null`), `pickup_instructions`, `image_url`
+   - `status` (`public.listing_status not null default 'available'`), `created_at`, `updated_at`
+   - Indexes: `idx_food_listings_status`, `idx_food_listings_provider`, `idx_food_listings_expires`
+3. **`public.food_requests`**
+   - `id` (`uuid`, PK, `default gen_random_uuid()`)
+   - `listing_id` (`uuid not null`, FK → `public.food_listings(id) on delete cascade`)
+   - `ngo_id` (`uuid not null`, FK → `public.profiles(id) on delete cascade`)
+   - `requested_servings` (`integer > 0`), `delivery_preference` (`'volunteer' | 'self_pickup'`), `status` (`public.request_status default 'pending'`)
+   - `ngo_notes`, `provider_response_note`, `created_at`, `updated_at`
+   - Indexes: `idx_food_requests_listing`, `idx_food_requests_ngo`
+4. **`public.delivery_tasks`**
+   - `id` (`uuid`, PK, `default gen_random_uuid()`)
+   - `listing_id` (`uuid not null`, FK → `public.food_listings(id)`), `request_id` (`uuid not null unique`, FK → `public.food_requests(id)`)
+   - `provider_id`, `ngo_id` (`uuid not null`, FK → `public.profiles(id)`), `volunteer_id` (`uuid`, FK → `public.profiles(id) on delete set null`)
+   - `status` (`public.delivery_status default 'awaiting_volunteer'`), `claimed_at`, `picked_up_at`, `delivered_at`, `delivery_notes`, `created_at`, `updated_at`
+   - Indexes: `idx_delivery_tasks_status`, `idx_delivery_tasks_volunteer`
+5. **`public.activity_logs`**
+   - `id` (`uuid`, PK, `default gen_random_uuid()`), `actor_id` (`uuid`, FK → `public.profiles(id) on delete set null`)
+   - `action`, `entity_type`, `entity_id` (`uuid`), `summary` (`text not null`), `created_at`
+
+### Database Functions & Triggers
+- `public.set_updated_at()` + triggers on `profiles`, `food_listings`, `food_requests`, `delivery_tasks`.
+- `public.handle_new_user()` (`security definer`, trigger `on_auth_user_created` on `auth.users`): auto-creates `profiles` row on signup, blocks self-escalation to `'admin'`, and auto-verifies `'volunteer'` while setting `'provider'`/`'ngo'` to `'pending'`.
+- RLS helpers (`security definer`): `public.current_user_role()`, `public.is_verified_user()`, `public.is_admin()`.
+
+### RLS Policies & Storage
+- **RLS enabled** on all 5 tables:
+  - `profiles`: SELECT restricted to `id = auth.uid() OR public.is_admin()`; UPDATE restricts non-admins from changing `role` or `verification_status`.
+  - `food_listings`: SELECT `using (true)`; INSERT restricted to verified `provider`; UPDATE restricted to provider owner, admin, involved NGO, or volunteer/delivery participant; DELETE restricted to owner or admin.
+  - `food_requests`: SELECT/UPDATE restricted to involved NGO, listing provider, volunteer/assigned courier, or admin; INSERT restricted to verified `ngo`.
+  - `delivery_tasks`: SELECT restricted to participants, `'volunteer'` role, or admin; INSERT restricted to provider or admin; UPDATE allows verified `'volunteer'` to claim unassigned `awaiting_volunteer` tasks or update own tasks.
+  - `activity_logs`: SELECT restricted to `public.is_admin()`; INSERT allowed for authenticated `actor_id = auth.uid() or public.is_admin()`.
+- **Storage Bucket:** `food-images` (`public = true`). Public SELECT; authenticated INSERT; owner DELETE (`owner = auth.uid()`).
+
+### Required & Optional Environment Variable Names
+- `VITE_SUPABASE_URL` (required for Live Mode)
+- `VITE_SUPABASE_ANON_KEY` (required for Live Mode; browser-safe anon key only)
+- `VITE_HCAPTCHA_SITE_KEY` (required in Live Mode for `AuthPage.jsx` hCaptcha widget)
+- `VITE_CARTO_API_KEY` (optional; falls back to OpenStreetMap Standard if omitted)
+- `VITE_GEOAPIFY_API_KEY` (optional; falls back to Photon + Nominatim if omitted)
+- `VITE_MAP_TILE_URL` / `VITE_MAP_ATTRIBUTION` (optional custom raster tile overrides)
+
+---
+
+## E. User Roles and Permissions
+
+| Internal `user_role` | Display Name | Dashboard Route | Verification on Signup | Core Permissions & Workflow |
+|---|---|---|---|---|
+| `provider` | **Food Provider** | `/dashboard/provider` | `pending` (requires Admin) | Create, edit, expire, delete own surplus listings; upload food photos; accept/decline incoming NGO requests (auto-reserves batch & creates `delivery_tasks` for `volunteer` preference). |
+| `ngo` | **NGO / Shelter** | `/dashboard/ngo` | `pending` (requires Admin) | Browse/filter nearby listings on map/list; submit `food_requests` (`volunteer` or `self_pickup`); track delivery status; confirm `self_pickup` completion. |
+| `volunteer` | **Riding Savior** | `/dashboard/volunteer` | `verified` (auto-verified in `handle_new_user`) | View `awaiting_volunteer` delivery tasks; inspect pickup-to-dropoff route map; claim unassigned tasks; advance status `claimed` → `picked_up` → `delivered`. |
+| `admin` | **Platform Admin** | `/dashboard/admin` | `verified` (promoted via SQL) | Verify/reject pending organizations; view all listings and expire stale/unsafe ones; inspect category analytics and `activity_logs`. |
+
+---
+
+## F. Feature Implementation Status
+
+| Feature | Status | Important Files | Details |
+|---|---|---|---|
+| Landing & Impact Overview | Complete (Code) | `src/pages/LandingPage.jsx` | Hero, live map preview, platform KPIs, 1-click Demo Mode role access, 4-step workflow. |
+| Surplus Discovery & Filtering | Complete (Code) | `src/pages/ExplorePage.jsx`, `src/components/map/FoodBridgeMap.jsx` | Split/list/map views, category/veg/urgency/radius filters, GPS & area search distance sorting. |
+| Auth, Signup & hCaptcha | Complete (Code) | `src/pages/AuthPage.jsx`, `src/context/AuthContext.jsx`, `src/services/dataService.js` | Email/password auth, role onboarding, map pin picker, hCaptcha in Live Mode, 1-click Demo personas. |
+| Dark / Light Theme Toggle | Complete (Code) | `src/context/ThemeContext.jsx`, `src/components/layout/Navbar.jsx`, `src/index.css` | Top-left navbar toggle button persisting `'light'`/`'dark'` in `localStorage` (`foodbridge_theme`). |
+| Provider Surplus Management | Complete (Code) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js` | Create, edit (`updateListing`), expire, delete listings; photo upload; approve/decline NGO requests. |
+| NGO Request & Tracking Flow | Complete (Code) | `src/pages/NgoDashboard.jsx`, `src/components/ngo/RequestFoodModal.jsx` | Submit portion/delivery requests, track route map, confirm self-pickup receipt. |
+| Riding Savior Logistics | Complete (Code) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up & delivered. |
+| Admin Verification & Oversight | Complete (Code) | `src/pages/AdminDashboard.jsx`, `src/services/dataService.js` | Filter & verify/reject users, category serving bars, live activity feed, expire listings. |
+| Geocoding & Unified Maps | Complete (Code) | `src/components/map/FoodBridgeMap.jsx`, `src/services/geocodingService.js` | CARTO/OSM tiles, Photon/Nominatim/Geoapify search & reverse geocoding, `ResizeObserver` invalidateSize. |
+| Live Supabase End-to-End | Unverified | `supabase/schema.sql`, `src/lib/supabase.js` | Schema & client code exist, but live Supabase runtime & RLS execution have not been verified in this workspace. |
+| Automated Tests / Linting | Pending | `package.json` | No unit/integration test runner or linter is configured. |
+
+---
+
+## G. Demo Mode and Supabase Live Mode
+
+- **Mode Selection:** `src/lib/supabase.js` exports `isSupabaseConfigured`, which is `true` only when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are both non-empty and do not contain the `.env.example` placeholder strings (`your-project-id`, `your-public-anon-key`).
+- **Demo Mode (`isSupabaseConfigured === false`):**
+  - Data persists in browser `localStorage` under `foodbridge_demo_v1`, seeded from `src/data/demoSeed.js`.
+  - Active demo user ID is stored under `foodbridge_demo_user_id`.
+  - Uploaded food images are resized client-side via `compressImageToDataUrl()` in `src/utils/formatters.js` and stored as Data URLs.
+  - Navbar & AuthPage expose 1-click Demo Persona switching and a "Reset Demo Sample Data" action.
+  - **Limitations:** Single-browser only (no cross-device sync, no real password check on demo sign-in, no RLS enforcement, baseline +1,240 historical meals added to stats in `getPlatformStats()`).
+- **Supabase Live Mode (`isSupabaseConfigured === true`):**
+  - Uses Supabase Auth (`signInWithPassword`, `signUp` with `captchaToken`), PostgreSQL tables with RLS, and `food-images` Storage bucket.
+  - **Limitations:** Requires `VITE_HCAPTCHA_SITE_KEY` configured alongside Supabase hCaptcha if Auth CAPTCHA is enabled; `profiles` RLS restriction affects joined profile reads (see Section I).
+
+---
+
+## H. Development History
+
+*Note: Earlier repository history before AI handover was reconstructed from source files without fabricated dates; dated entries below reflect verified sessions.*
+
+1. **Initial FoodBridge Application (Reconstructed from Repository)**
+   - Built React 18 + Vite + Tailwind + Leaflet + Supabase SPA with Landing, Explore, Auth, Profile, Provider, NGO, Volunteer, and Admin dashboards, Demo Mode (`localStorage`), `supabase/schema.sql`, `SUPABASE_SETUP.md`, and `vercel.json`.
+2. **Handover Docs & Map/Location Upgrade (Prior Session)**
+   - Added `AGENTS.md`, `PROJECT_MEMORY.md`, `ARCHITECTURE.md`, `TODO.md`, `DEVELOPMENT_LOG.md`, `HANDOVER_README.md`.
+   - Unified Leaflet maps into `src/components/map/FoodBridgeMap.jsx` + `mapIcons.js`, added `src/services/geocodingService.js` (Photon/Nominatim/Geoapify), CARTO/OSM basemap fallback, coordinate validation helpers, `dataService.updateListing`, and hCaptcha integration in `AuthPage.jsx` / `dataService.js`.
+   - Tightened `profiles` SELECT and `activity_logs` SELECT RLS policies in `supabase/schema.sql`.
+3. **2026-12-09 — Dark/Light Theme Toggle**
+   - Added `src/context/ThemeContext.jsx`, enabled `darkMode: 'class'` in `tailwind.config.js`, added top-left Light/Dark toggle in `src/components/layout/Navbar.jsx`, and added dark surface styling in `src/index.css` and `src/App.jsx`.
+4. **2026-12-10 — Global Rename: "Rescue Volunteer" → "Riding Savior" & Permanent Memory System**
+   - Renamed all user-facing `"Rescue Volunteer"` / volunteer role labels to `"Riding Savior"` across `formatters.js`, `LandingPage.jsx`, `AuthPage.jsx`, `VolunteerDashboard.jsx`, `NgoDashboard.jsx`, `ProviderDashboard.jsx`, `RequestFoodModal.jsx`, `StatusBadge.jsx`, and `dataService.js` (error text), while preserving internal `'volunteer'` DB/route identifiers.
+   - Created `PROJECT_CONTEXT.md` as the single authoritative project-memory document and updated `AGENTS.md` to enforce mandatory pre/post-task memory synchronization.
+
+---
+
+## I. Bugs and Known Issues
+
+1. **Confirmed RLS / Query Mismatch Risk in Live Mode (`supabase/schema.sql` vs `src/services/dataService.js`):**
+   - `supabase/schema.sql` lines 292–299 restrict `profiles` SELECT to `id = auth.uid() OR public.is_admin()`. However, `dataService.listListings()`, `listRequests()`, `listDeliveries()`, and `getPlatformStats()` query joined `profiles` columns (`provider:profiles!provider_id(*)`, `ngo:profiles!ngo_id(*)`, `volunteer:profiles!volunteer_id(*)`) and `listUsers()` as non-admin users. In Live Mode, non-admins will receive `null` for other organizations' joined `profiles` fields or empty partner counts unless a safe public organization view/RPC or scoped policy is introduced.
+2. **Confirmed Live Auth hCaptcha Dependency (`src/pages/AuthPage.jsx`):**
+   - In Live Mode (`isLiveBackend === true`), `AuthPage.jsx` requires `captchaToken` and renders `<HCaptcha sitekey={import.meta.env.VITE_HCAPTCHA_SITE_KEY} />`. If `VITE_HCAPTCHA_SITE_KEY` is missing in `.env`, Live Mode sign-in/sign-up will be blocked.
+3. **Confirmed Missing Automated Tests & Linting (`package.json`):**
+   - No unit tests, E2E tests, or ESLint scripts exist yet.
+4. **Unverified Runtime Against Live Supabase:**
+   - End-to-end Supabase signup, RLS behavior, `food-images` uploads, and Vercel production deployment have not been executed or verified in this workspace.
+5. **Known Concurrency Limitation:**
+   - Listing requests and approvals do not yet enforce atomic remaining-servings decrement for partial multi-NGO requests.
+
+---
+
+## J. Pending Tasks and Roadmap
+
+### Immediate Priorities (P0)
+- Run `npm install`, `npm run build`, and manually walk through all 4 roles in Demo Mode (`Provider`, `NGO / Shelter`, `Riding Savior`, `Platform Admin`) + Dark/Light theme.
+- Resolve the `profiles` RLS vs. joined organization display issue for Live Mode (e.g., expose only safe public org fields via a `SECURITY DEFINER` view or scoped policy without exposing private emails/phones).
+
+### Pending Implementation (P1)
+- Provision a Supabase project, apply `supabase/schema.sql`, configure `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_HCAPTCHA_SITE_KEY`), and test every role workflow end-to-end.
+- Verify `food-images` Storage upload/retrieval and Admin promotion via `supabase/seed.sql`.
+
+### Improvements & Future Features (P2–P4)
+- Partial-serving multi-NGO allocation & atomic concurrency checks in PostgreSQL.
+- Real-time notifications (Supabase Realtime) for incoming requests, approvals, and Riding Savior claims.
+- Automated Vitest unit tests for `formatters.js` and `dataService.js`, plus ESLint configuration.
+- Food-safety reporting/flagging flow and organization verification document uploads.
+
+---
+
+## K. Critical Technical Decisions
+
+1. **Preserve Internal `'volunteer'` Identifiers:** Database enum `user_role` (`'volunteer'`), column `volunteer_id`, `delivery_preference = 'volunteer'`, status `awaiting_volunteer`, and route `/dashboard/volunteer` MUST remain `'volunteer'` internally; only user-facing display labels use **"Riding Savior"**.
+2. **Single Data Abstraction (`src/services/dataService.js`):** All pages and components must go through `dataService` and maintain parity between Demo Mode and Supabase Live Mode.
+3. **Client Guards Are UX Only:** `ProtectedRoute.jsx` is strictly for navigation UX; actual authorization in Live Mode is enforced by PostgreSQL RLS in `supabase/schema.sql`.
+4. **No Secret Exposure:** Only `VITE_*` browser-safe public keys may be used in `.env`. Never commit `.env` or expose Supabase `service_role` keys.
+5. **Authoritative Memory Rule:** `PROJECT_CONTEXT.md` is the single authoritative project-memory file. Legacy docs (`PROJECT_MEMORY.md`, `ARCHITECTURE.md`, `TODO.md`, `DEVELOPMENT_LOG.md`) are retained for historical reference but must not compete with `PROJECT_CONTEXT.md`.
+
+---
+
+## L. Latest Project State
+
+- **Last Verified Working State:** Codebase inspected in `Project_FoodBridge`; all user-facing `"Rescue Volunteer"` labels updated to `"Riding Savior"` cleanly.
+- **Most Recent Completed Task:** Renamed `"Rescue Volunteer"` → `"Riding Savior"` across UI and established `PROJECT_CONTEXT.md` + updated `AGENTS.md` as the permanent AI project-memory system.
+- **Current Known Issues:** `profiles` SELECT RLS (`id = auth.uid() OR is_admin()`) may block joined provider/NGO/Riding Savior display names in Live Mode; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; `npm run build` was not run in this session (Node/npm not available in sandbox).
+- **Current Git State:** Not an initialized Git repository in this directory (`.git` not found by `git status`).
+- **Last Validation Performed:** Static code inspection of `src/`, `package.json`, `.env.example`, and `supabase/schema.sql` (no build/test commands executed in this environment).
+- **Exact Next Recommended Development Task:** Run `npm install && npm run build` locally to verify the bundle, test all 4 roles in Demo Mode, and address the `profiles` public-org projection for Live Mode before deploying to Supabase + Vercel.

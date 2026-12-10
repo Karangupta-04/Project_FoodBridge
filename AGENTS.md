@@ -2,11 +2,13 @@
 
 You are working in the FoodBridge repository, a React/Vite surplus-food redistribution SPA.
 
-## Mandatory first steps
-1. Read `PROJECT_MEMORY.md`, `ARCHITECTURE.md`, `TODO.md`, `DEVELOPMENT_LOG.md` and `README.md`.
-2. Inspect the relevant implementation before proposing or editing code.
-3. Identify whether the app is in Demo Mode or Supabase Live Mode for the task.
-4. For non-trivial changes, state the approach and files likely to change before editing.
+## Mandatory steps before every development task
+1. Read `AGENTS.md` (this file).
+2. Read `PROJECT_CONTEXT.md` (the single authoritative project-memory and handover document).
+3. Inspect the relevant source code (`src/` and `supabase/schema.sql` as needed) rather than assuming docs are current.
+4. Check `git status` (if Git is initialized) and avoid overwriting uncommitted work.
+5. Understand the existing architecture and identify whether the app is in Demo Mode or Supabase Live Mode before editing.
+6. For non-trivial changes, state the approach and files likely to change before editing.
 
 ## Project constraints
 - Keep the existing stack: React 18, Vite, JavaScript/JSX, React Router, Tailwind, Lucide, Leaflet and Supabase JS.
@@ -45,10 +47,22 @@ You are working in the FoodBridge repository, a React/Vite surplus-food redistri
 - Run targeted manual checks for changed workflows where possible.
 - Report commands actually run and their exact outcomes. Never claim tests passed if they were not run.
 
-## Documentation
-After meaningful changes, update the relevant sections of `PROJECT_MEMORY.md`, `ARCHITECTURE.md`, `TODO.md` and `DEVELOPMENT_LOG.md`.
-Keep `DEVELOPMENT_LOG.md` factual and chronological; do not invent dates or previous decisions.
-Mark unknowns as unknown rather than guessing.
+## Mandatory documentation & handover protocol (after every meaningful task)
+`PROJECT_CONTEXT.md` is the **single authoritative project-memory file** for FoodBridge (superseding legacy `PROJECT_MEMORY.md`, `ARCHITECTURE.md`, `TODO.md`, and `DEVELOPMENT_LOG.md`, which are preserved for historical reference only—do not create competing memory files).
+
+A task is **not considered fully completed** until its corresponding `PROJECT_CONTEXT.md` update is completed:
+1. Update `PROJECT_CONTEXT.md` sections as applicable:
+   - Update **Feature Implementation Status** (Section F).
+   - Record relevant code changes, file paths, and components.
+   - Document any database, schema, or architecture changes (Section D / C).
+   - Record bugs fixed and newly discovered issues (Section I).
+   - Update **Pending Tasks and Roadmap** (Section J).
+   - Update **Latest Project State** (Section L).
+   - Append a factual, chronological entry to **Development History** (Section H) without inventing dates or history.
+2. Verify that `PROJECT_CONTEXT.md` accurately reflects the actual code.
+3. If a task is unsuccessful or partially completed, document what happened and what remains unfinished in `PROJECT_CONTEXT.md`.
+4. If another AI assistant modified the repository, reconcile `PROJECT_CONTEXT.md` against the actual code before continuing.
+5. Mark unknowns as unknown rather than guessing.
 
 ## Collaboration
 - Assume another coding agent may use this same repository. Check `git status` and inspect recent changes before editing if Git is available.

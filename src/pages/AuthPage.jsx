@@ -310,7 +310,7 @@ export function AuthPage() {
                           ? 'FSSAI / License ID'
                           : form.role === 'ngo'
                           ? 'NGO Registration ID'
-                          : 'Driver / Volunteer ID'}
+                          : 'Driver / Riding Savior ID'}
                       </label>
                       <div className="relative">
                         <FileBadge2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

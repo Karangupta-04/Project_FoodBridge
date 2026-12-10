@@ -69,7 +69,7 @@ export function LandingPage() {
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
               FoodBridge pairs restaurants, hostels, and event caterers with verified local
-              NGOs and volunteer couriers—turning time-sensitive surplus into safe meals in
+              NGOs and Riding Saviors—turning time-sensitive surplus into safe meals in
               minutes.
             </p>
 
@@ -127,7 +127,7 @@ export function LandingPage() {
                     onClick={() => handleQuickDemo('demo-volunteer-1', 'volunteer')}
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs font-semibold text-charcoal transition hover:border-forest-500 hover:bg-forest-50/60"
                   >
-                    Volunteer
+                    Riding Savior
                     <span className="block text-[10px] font-normal text-slate-500">
                       Pickup & Deliver
                     </span>
@@ -316,7 +316,7 @@ export function LandingPage() {
               {
                 icon: Truck,
                 step: '04',
-                title: 'Volunteers Deliver',
+                title: 'Riding Saviors Deliver',
                 desc: 'Community drivers claim approved pickups, navigate provider-to-NGO routes, and confirm delivery.',
               },
             ].map((item) => (

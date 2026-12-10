@@ -804,7 +804,7 @@ export const dataService = {
     const idx = db.deliveries.findIndex((d) => d.id === taskId);
     if (idx === -1) throw new Error('Delivery task not found.');
     if (db.deliveries[idx].volunteer_id) {
-      throw new Error('This pickup has already been claimed by another volunteer.');
+      throw new Error('This pickup has already been claimed by another Riding Savior.');
     }
     db.deliveries[idx] = {
       ...db.deliveries[idx],
