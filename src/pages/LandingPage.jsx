@@ -16,7 +16,7 @@ import { dataService } from '../services/dataService';
 import { useAuth } from '../context/AuthContext';
 import { getUrgencyMeta, ROLE_META } from '../utils/formatters';
 import { FoodImage } from '../components/common/FoodImage';
-import { FoodMap } from '../components/map/FoodMap';
+import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function LandingPage() {
   const { profile, isLiveBackend, signInAsDemoPersona } = useAuth();
@@ -166,7 +166,13 @@ export function LandingPage() {
                   Full map &rarr;
                 </Link>
               </div>
-              <FoodMap listings={listings} heightClass="h-[340px]" />
+              <FoodBridgeMap
+                mode="browse"
+                listings={listings}
+                heightClass="h-[340px]"
+                enableCurrentLocation={true}
+                enableSearch={false}
+              />
             </div>
           </div>
         </div>

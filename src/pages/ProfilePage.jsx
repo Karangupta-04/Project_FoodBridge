@@ -1,24 +1,38 @@
-import { useState } from 'react';
-import { ShieldCheck, Save, CheckCircle2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ShieldCheck, Save, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { ROLE_META } from '../utils/formatters';
 import { StatusBadge } from '../components/common/StatusBadge';
-import { LocationPickerMap } from '../components/map/LocationPickerMap';
+import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function ProfilePage() {
   const { profile, refreshProfile } = useAuth();
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
   const [form, setForm] = useState({
     full_name: profile?.full_name || '',
     organization_name: profile?.organization_name || '',
     phone: profile?.phone || '',
     address: profile?.address || '',
     capacity_note: profile?.capacity_note || '',
-    latitude: profile?.latitude || 12.9716,
-    longitude: profile?.longitude || 77.5946,
+    latitude: profile?.latitude ?? 12.9716,
+    longitude: profile?.longitude ?? 77.5946,
   });
+
+  useEffect(() => {
+    if (!profile) return;
+    setForm({
+      full_name: profile.full_name || '',
+      organization_name: profile.organization_name || '',
+      phone: profile.phone || '',
+      address: profile.address || '',
+      capacity_note: profile.capacity_note || '',
+      latitude: profile.latitude ?? 12.9716,
+      longitude: profile.longitude ?? 77.5946,
+    });
+  }, [profile]);
 
   if (!profile) return null;
 
@@ -26,10 +40,13 @@ export function ProfilePage() {
     e.preventDefault();
     setSaving(true);
     setSavedMsg('');
+    setErrorMsg('');
     try {
       await dataService.updateProfile(profile.id, form);
       await refreshProfile();
-      setSavedMsg('Profile updated successfully.');
+      setSavedMsg('Profile and location updated successfully.');
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not save profile changes.');
     } finally {
       setSaving(false);
     }
@@ -55,8 +72,15 @@ export function ProfilePage() {
 
         {savedMsg && (
           <div className="mt-5 flex items-center gap-2 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-xs font-semibold text-forest-700">
-            <CheckCircle2 className="h-4 w-4" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
             {savedMsg}
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="mt-5 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {errorMsg}
           </div>
         )}
 
@@ -68,6 +92,7 @@ export function ProfilePage() {
               </label>
               <input
                 type="text"
+                required
                 value={form.full_name}
                 onChange={(e) => setForm({ ...form, full_name: e.target.value })}
                 className="input-field"
@@ -114,34 +139,46 @@ export function ProfilePage() {
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-              Address
+              Organization Map Location
             </label>
-            <input
-              type="text"
-              value={form.address}
-              onChange={(e) => setForm({ ...form, address: e.target.value })}
-              className="input-field"
+            <FoodBridgeMap
+              mode="picker"
+              latitude={form.latitude}
+              longitude={form.longitude}
+              address={form.address}
+              enableSearch={true}
+              enableCurrentLocation={true}
+              enableNearbyPlaces={true}
+              heightClass="h-64 sm:h-72"
+              onLocationChange={(lat, lng) =>
+                setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }))
+              }
+              onAddressChange={(resolvedAddress) => {
+                if (resolvedAddress) {
+                  setForm((prev) => ({ ...prev, address: resolvedAddress }));
+                }
+              }}
             />
           </div>
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-              Organization Map Coordinates
+              Address (editable)
             </label>
-            <LocationPickerMap
-              latitude={form.latitude}
-              longitude={form.longitude}
-              onChange={(lat, lng) =>
-                setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }))
-              }
-              heightClass="h-52"
+            <input
+              type="text"
+              required
+              value={form.address}
+              onChange={(e) => setForm({ ...form, address: e.target.value })}
+              placeholder="Street, building, landmark, city"
+              className="input-field"
             />
           </div>
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
               <ShieldCheck className="h-4 w-4 text-forest-600" />
-              Role & verification status are governed by Admin policy.
+              Role &amp; verification status are governed by Admin policy.
             </span>
             <button type="submit" disabled={saving} className="btn-primary">
               <Save className="h-4 w-4" />

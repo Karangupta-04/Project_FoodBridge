@@ -106,8 +106,9 @@ See `supabase/schema.sql` for exact columns, constraints, indexes, triggers and 
 
 ## Storage and maps
 - Supabase Storage bucket: `food-images` (configured public in schema).
-- Leaflet map components: `FoodMap.jsx` and `LocationPickerMap.jsx`.
-- README identifies OpenStreetMap as the map tile/data ecosystem. Inspect the components for exact tile URL and marker behavior before changing it.
+- Unified React Leaflet map component: `src/components/map/FoodBridgeMap.jsx` (with `src/components/map/mapIcons.js` and backwards-compatible `FoodMap.jsx` / `LocationPickerMap.jsx` wrappers).
+- Default light map style uses CARTO Voyager tiles when `VITE_CARTO_API_KEY` (or `VITE_MAP_TILE_URL`) is configured, with an OpenStreetMap Standard street-detail toggle and automatic keyless fallback to OpenStreetMap Standard when `VITE_CARTO_API_KEY` is omitted or tiles error.
+- Location search, autocomplete, reverse geocoding, and nearby landmarks live in `src/services/geocodingService.js`, using optional `VITE_GEOAPIFY_API_KEY` or Photon + OpenStreetMap Nominatim by default.
 
 ## Deployment
 - Vite builds the frontend.

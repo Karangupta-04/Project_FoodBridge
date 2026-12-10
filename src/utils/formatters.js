@@ -90,23 +90,57 @@ export function getUrgencyMeta(expiresAt) {
   };
 }
 
-export function calculateDistanceKm(lat1, lon1, lat2, lon2) {
-  if (
-    typeof lat1 !== 'number' ||
-    typeof lon1 !== 'number' ||
-    typeof lat2 !== 'number' ||
-    typeof lon2 !== 'number'
-  ) {
+export function isValidCoordinates(lat, lng) {
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  return (
+    lat !== null &&
+    lat !== '' &&
+    lng !== null &&
+    lng !== '' &&
+    Number.isFinite(numLat) &&
+    Number.isFinite(numLng) &&
+    numLat >= -90 &&
+    numLat <= 90 &&
+    numLng >= -180 &&
+    numLng <= 180
+  );
+}
+
+export function normalizeCoordinate(value, decimals = 5) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return null;
+  return Number(num.toFixed(decimals));
+}
+
+export function formatCoordinates(lat, lng, decimals = 4) {
+  if (!isValidCoordinates(lat, lng)) return 'Coordinates not set';
+  return `${Number(lat).toFixed(decimals)}, ${Number(lng).toFixed(decimals)}`;
+}
+
+export function estimateTravelMinutes(distanceKm, speedKmh = 22) {
+  if (typeof distanceKm !== 'number' || !Number.isFinite(distanceKm) || distanceKm < 0) {
     return null;
   }
+  return Math.max(3, Math.round((distanceKm / speedKmh) * 60));
+}
+
+export function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+  if (!isValidCoordinates(lat1, lon1) || !isValidCoordinates(lat2, lon2)) {
+    return null;
+  }
+  const nLat1 = Number(lat1);
+  const nLon1 = Number(lon1);
+  const nLat2 = Number(lat2);
+  const nLon2 = Number(lon2);
   const toRad = (deg) => (deg * Math.PI) / 180;
   const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
+  const dLat = toRad(nLat2 - nLat1);
+  const dLon = toRad(nLon2 - nLon1);
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
+    Math.cos(toRad(nLat1)) *
+      Math.cos(toRad(nLat2)) *
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));

@@ -4,7 +4,7 @@ This is a proposed prioritized roadmap based on repository inspection. Items mar
 
 ## P0 — Establish a reliable baseline
 - [ ] Install dependencies with `npm install`.
-- [ ] Run `npm run build`; record exact output and fix only reproducible build errors.
+- [x] Run `npm run build`; record exact output and fix only reproducible build errors.
 - [ ] Run the app in Demo Mode and walk through every role.
 - [ ] Verify provider listing creation/edit/status flow.
 - [ ] Verify NGO discovery, filters, map, request and request status flow.

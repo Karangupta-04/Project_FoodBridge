@@ -11,6 +11,7 @@ import {
   UtensilsCrossed,
   Inbox,
   AlertCircle,
+  Pencil,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
@@ -24,13 +25,18 @@ import { StatCard, EmptyState } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { FoodImage } from '../components/common/FoodImage';
 import { VerificationBanner } from '../components/common/VerificationBanner';
-import { LocationPickerMap } from '../components/map/LocationPickerMap';
+import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
-const defaultExpiryLocal = (hoursAhead = 4) => {
-  const d = new Date(Date.now() + hoursAhead * 3600 * 1000);
+const toLocalDatetimeInput = (isoOrDate) => {
+  const d = isoOrDate ? new Date(isoOrDate) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
   const offset = d.getTimezoneOffset();
   const local = new Date(d.getTime() - offset * 60000);
   return local.toISOString().slice(0, 16);
+};
+
+const defaultExpiryLocal = (hoursAhead = 4) => {
+  return toLocalDatetimeInput(Date.now() + hoursAhead * 3600 * 1000);
 };
 
 export function ProviderDashboard() {
@@ -39,6 +45,8 @@ export function ProviderDashboard() {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editingListingId, setEditingListingId] = useState(null);
+  const [editingImageUrl, setEditingImageUrl] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
@@ -95,49 +103,105 @@ export function ProviderDashboard() {
     setImagePreview(URL.createObjectURL(file));
   };
 
-  const handleCreateListing = async (e) => {
+  const resetForm = useCallback(() => {
+    setEditingListingId(null);
+    setEditingImageUrl('');
+    setImageFile(null);
+    setImagePreview('');
+    setFormError('');
+    setForm({
+      title: '',
+      description: '',
+      category: 'Cooked Meals',
+      dietary_tags: ['Vegetarian'],
+      quantity_value: 30,
+      quantity_unit: 'meals',
+      servings_estimate: 30,
+      expires_at: defaultExpiryLocal(4),
+      pickup_address: profile?.address || '100 Feet Road, Indiranagar, Bengaluru',
+      latitude: profile?.latitude || 12.9784,
+      longitude: profile?.longitude || 77.6408,
+      pickup_instructions: '',
+    });
+  }, [profile]);
+
+  const startCreateListing = () => {
+    if (showForm && !editingListingId) {
+      setShowForm(false);
+      return;
+    }
+    resetForm();
+    setShowForm(true);
+  };
+
+  const startEditListing = (item) => {
+    setFormError('');
+    setEditingListingId(item.id);
+    setEditingImageUrl(item.image_url || '');
+    setImageFile(null);
+    setImagePreview(item.image_url || '');
+    setForm({
+      title: item.title || '',
+      description: item.description || '',
+      category: item.category || 'Cooked Meals',
+      dietary_tags: Array.isArray(item.dietary_tags) ? item.dietary_tags : [],
+      quantity_value: item.quantity_value || 10,
+      quantity_unit: item.quantity_unit || 'meals',
+      servings_estimate: item.servings_estimate || 10,
+      expires_at: toLocalDatetimeInput(item.expires_at) || defaultExpiryLocal(4),
+      pickup_address: item.pickup_address || profile?.address || '',
+      latitude: item.latitude ?? profile?.latitude ?? 12.9784,
+      longitude: item.longitude ?? profile?.longitude ?? 77.6408,
+      pickup_instructions: item.pickup_instructions || '',
+    });
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveListing = async (e) => {
     e.preventDefault();
     setFormError('');
     setSubmitting(true);
     try {
       let uploadedUrl =
+        editingImageUrl ||
         'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=900&q=80';
       if (imageFile) {
         uploadedUrl = await dataService.uploadFoodImage(imageFile, profile.id);
       }
 
-      await dataService.createListing(
-        {
-          title: form.title.trim(),
-          description: form.description.trim(),
-          category: form.category,
-          dietary_tags: form.dietary_tags,
-          quantity_value: Number(form.quantity_value),
-          quantity_unit: form.quantity_unit,
-          servings_estimate: Number(form.servings_estimate),
-          expires_at: new Date(form.expires_at).toISOString(),
-          pickup_address: form.pickup_address.trim(),
-          latitude: Number(form.latitude),
-          longitude: Number(form.longitude),
-          pickup_instructions: form.pickup_instructions.trim(),
-          image_url: uploadedUrl,
-        },
-        profile
-      );
+      const payload = {
+        title: form.title.trim(),
+        description: form.description.trim(),
+        category: form.category,
+        dietary_tags: form.dietary_tags,
+        quantity_value: Number(form.quantity_value),
+        quantity_unit: form.quantity_unit,
+        servings_estimate: Number(form.servings_estimate),
+        expires_at: new Date(form.expires_at).toISOString(),
+        pickup_address: form.pickup_address.trim(),
+        latitude: Number(form.latitude),
+        longitude: Number(form.longitude),
+        pickup_instructions: form.pickup_instructions.trim(),
+        image_url: uploadedUrl,
+      };
+
+      if (editingListingId) {
+        await dataService.updateListing(editingListingId, payload, profile);
+      } else {
+        await dataService.createListing(payload, profile);
+      }
 
       setShowForm(false);
-      setImageFile(null);
-      setImagePreview('');
-      setForm((prev) => ({
-        ...prev,
-        title: '',
-        description: '',
-        pickup_instructions: '',
-        expires_at: defaultExpiryLocal(4),
-      }));
+      resetForm();
       await loadData();
     } catch (err) {
-      setFormError(err.message || 'Failed to publish surplus food listing.');
+      setFormError(
+        err.message ||
+          (editingListingId
+            ? 'Failed to update surplus food listing.'
+            : 'Failed to publish surplus food listing.')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -197,11 +261,11 @@ export function ProviderDashboard() {
         <button
           type="button"
           disabled={!isVerified}
-          onClick={() => setShowForm((v) => !v)}
+          onClick={startCreateListing}
           className="btn-primary"
         >
           <Plus className="h-4 w-4" />
-          {showForm ? 'Close Listing Form' : 'Post Surplus Food'}
+          {showForm && !editingListingId ? 'Close Listing Form' : 'Post Surplus Food'}
         </button>
       </div>
 
@@ -234,16 +298,18 @@ export function ProviderDashboard() {
         />
       </div>
 
-      {/* New Surplus Listing Form */}
+      {/* New / Edit Surplus Listing Form */}
       {showForm && (
-        <form onSubmit={handleCreateListing} className="card mt-6 p-6 sm:p-8">
+        <form onSubmit={handleSaveListing} className="card mt-6 p-6 sm:p-8">
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-lg font-extrabold text-charcoal">
-                Publish New Surplus Food Batch
+                {editingListingId
+                  ? 'Edit Surplus Food Batch & Pickup Location'
+                  : 'Publish New Surplus Food Batch'}
               </h2>
               <p className="text-xs text-slate-500">
-                Add clear food safety details, serving counts, and pickup deadline.
+                Add clear food safety details, serving counts, pickup deadline, and exact map pin.
               </p>
             </div>
           </div>
@@ -440,38 +506,64 @@ export function ProviderDashboard() {
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                  Pickup Address
+                  Search &amp; Pin Pickup Location
+                </label>
+                <FoodBridgeMap
+                  key={editingListingId || 'new-listing'}
+                  mode="picker"
+                  latitude={form.latitude}
+                  longitude={form.longitude}
+                  address={form.pickup_address}
+                  enableSearch={true}
+                  enableCurrentLocation={true}
+                  enableNearbyPlaces={true}
+                  heightClass="h-52 sm:h-56"
+                  onLocationChange={(lat, lng) =>
+                    setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }))
+                  }
+                  onAddressChange={(resolvedAddress) => {
+                    if (resolvedAddress) {
+                      setForm((prev) => ({ ...prev, pickup_address: resolvedAddress }));
+                    }
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-charcoal">
+                  Pickup Address (editable)
                 </label>
                 <input
                   type="text"
                   required
                   value={form.pickup_address}
                   onChange={(e) => setForm({ ...form, pickup_address: e.target.value })}
+                  placeholder="Building, street, sector, landmark..."
                   className="input-field"
                 />
               </div>
-
-              <LocationPickerMap
-                latitude={form.latitude}
-                longitude={form.longitude}
-                onChange={(lat, lng) =>
-                  setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }))
-                }
-                heightClass="h-44"
-              />
             </div>
           </div>
 
           <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-5">
             <button
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={() => {
+                setShowForm(false);
+                resetForm();
+              }}
               className="btn-secondary"
             >
               Cancel
             </button>
             <button type="submit" disabled={submitting} className="btn-primary">
-              {submitting ? 'Publishing...' : 'Publish Surplus Batch'}
+              {submitting
+                ? editingListingId
+                  ? 'Saving...'
+                  : 'Publishing...'
+                : editingListingId
+                ? 'Save Listing Changes'
+                : 'Publish Surplus Batch'}
             </button>
           </div>
         </form>
@@ -619,20 +711,32 @@ export function ProviderDashboard() {
                       <span className="truncate">{item.pickup_address}</span>
                     </div>
 
-                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      {['available', 'requested'].includes(item.status) ? (
-                        <button
-                          type="button"
-                          onClick={() => handleExpire(item.id)}
-                          className="text-xs font-semibold text-slate-500 hover:text-charcoal"
-                        >
-                          Mark Expired
-                        </button>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">
-                          Posted {formatRelativeTime(item.created_at)}
-                        </span>
-                      )}
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <div className="flex items-center gap-3">
+                        {['available', 'requested'].includes(item.status) ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => startEditListing(item)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:text-forest-800"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleExpire(item.id)}
+                              className="text-xs font-semibold text-slate-500 hover:text-charcoal"
+                            >
+                              Mark Expired
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            Posted {formatRelativeTime(item.created_at)}
+                          </span>
+                        )}
+                      </div>
 
                       {['available', 'expired'].includes(item.status) && (
                         <button

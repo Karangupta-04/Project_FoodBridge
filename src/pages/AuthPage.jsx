@@ -18,7 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { dataService } from '../services/dataService';
 import { ROLE_META } from '../utils/formatters';
-import { LocationPickerMap } from '../components/map/LocationPickerMap';
+import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function AuthPage() {
   const [searchParams] = useSearchParams();
@@ -347,7 +347,31 @@ export function AuthPage() {
 
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                      Street Address / Locality
+                      Pin &amp; Search Organization Location
+                    </label>
+                    <FoodBridgeMap
+                      mode="picker"
+                      latitude={form.latitude}
+                      longitude={form.longitude}
+                      address={form.address}
+                      enableSearch={true}
+                      enableCurrentLocation={true}
+                      enableNearbyPlaces={true}
+                      heightClass="h-56 sm:h-64"
+                      onLocationChange={(lat, lng) =>
+                        setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }))
+                      }
+                      onAddressChange={(resolvedAddress) => {
+                        if (resolvedAddress) {
+                          setForm((prev) => ({ ...prev, address: resolvedAddress }));
+                        }
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-charcoal">
+                      Street Address / Locality (editable)
                     </label>
                     <input
                       type="text"
@@ -356,20 +380,6 @@ export function AuthPage() {
                       onChange={(e) => setForm({ ...form, address: e.target.value })}
                       placeholder="100 Feet Road, Indiranagar, Bengaluru"
                       className="input-field"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                      Pin Your Exact Map Location
-                    </label>
-                    <LocationPickerMap
-                      latitude={form.latitude}
-                      longitude={form.longitude}
-                      onChange={(lat, lng) =>
-                        setForm((prev) => ({ ...prev, latitude: lat, longitude: lng }))
-                      }
-                      heightClass="h-44"
                     />
                   </div>
                 </>

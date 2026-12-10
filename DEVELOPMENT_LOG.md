@@ -49,3 +49,10 @@ The above files and capabilities exist in the ZIP. This does not establish that 
 - Dates of feature implementation.
 - Which features were generated in one pass vs manually modified.
 - Any prior bug reports or fixes not recorded in repository files.
+
+## Map & location system upgrade (current session)
+- Replaced separate raw Leaflet implementations with a single reusable React Leaflet component (`src/components/map/FoodBridgeMap.jsx`) and custom pin/GPS/route icons (`src/components/map/mapIcons.js`), retaining `FoodMap.jsx` and `LocationPickerMap.jsx` as thin wrappers.
+- Configured CARTO Voyager light basemap tiles via `VITE_CARTO_API_KEY` (`?key=...`) with an OpenStreetMap Standard toggle and automatic keyless fallback to OpenStreetMap Standard when `VITE_CARTO_API_KEY` is absent or tile errors occur, plus `ResizeObserver` / `IntersectionObserver` `invalidateSize` handling for tabs and modals.
+- Added `src/services/geocodingService.js` for real location autocomplete, reverse geocoding, and nearby landmarks using Photon + OpenStreetMap Nominatim (or optional `VITE_GEOAPIFY_API_KEY`), with `.env.example` documentation.
+- Added coordinate validation helpers in `src/utils/formatters.js` and `dataService.updateListing` (with Demo Mode and Supabase Live Mode parity) in `src/services/dataService.js`.
+- Upgraded map and location workflows across `AuthPage.jsx`, `ProfilePage.jsx`, `ProviderDashboard.jsx` (listing create + edit), `ExplorePage.jsx` (GPS/search distance sorting, radius filter, details modal), `NgoDashboard.jsx` (Discover map + Request/Delivery route tracking), `VolunteerDashboard.jsx`, `LandingPage.jsx`, and `RequestFoodModal.jsx`.

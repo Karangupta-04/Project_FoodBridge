@@ -58,10 +58,11 @@ Routes in `src/App.jsx`:
 - `src/lib/supabase.js`: Supabase client setup and mode detection.
 - `src/services/dataService.js`: central data-access layer. Branches between Supabase queries and local demo storage.
 - `src/data/demoSeed.js`: sample profiles/listings/requests/deliveries/activity logs.
-- `src/utils/formatters.js`: formatting and image compression helpers (includes `compressImageToDataUrl` used by data service).
+- `src/services/geocodingService.js`: location autocomplete search, reverse geocoding, and nearby landmark lookup via Geoapify (optional `VITE_GEOAPIFY_API_KEY`) or Photon (Komoot) + OpenStreetMap Nominatim.
+- `src/utils/formatters.js`: formatting, distance/ETA calculations, coordinate validation helpers, and image compression helpers (includes `compressImageToDataUrl` used by data service).
 - `src/components/common/`: FoodImage, ProtectedRoute, StatCard, StatusBadge, VerificationBanner.
 - `src/components/layout/`: Navbar, Footer.
-- `src/components/map/`: FoodMap, LocationPickerMap (Leaflet maps).
+- `src/components/map/`: FoodBridgeMap (unified React Leaflet map supporting `browse`, `picker`, and `route` modes), mapIcons, plus thin FoodMap and LocationPickerMap wrappers.
 - `src/components/ngo/`: RequestFoodModal.
 - `src/pages/`: LandingPage, ExplorePage, AuthPage, ProfilePage, ProviderDashboard, NgoDashboard, VolunteerDashboard, AdminDashboard.
 - `supabase/schema.sql`: PostgreSQL schema, enums, triggers, RLS, Storage bucket/policies.
@@ -96,7 +97,7 @@ The schema also defines `set_updated_at()` triggers for updated tables and an `o
 ## 7. Data service operations (observed in src/services/dataService.js)
 - Demo utilities: `resetDemoData`, `getDemoPersonas`
 - Authentication/profile: `getCurrentProfile`, `signIn`, `signInAsDemoPersona`, `signUp`, `signOut`, `updateProfile`
-- Food listing: `uploadFoodImage`, `listListings`, `createListing`, `updateListingStatus`, `deleteListing`
+- Food listing: `uploadFoodImage`, `listListings`, `createListing`, `updateListing`, `updateListingStatus`, `deleteListing`
 - Requests: `listRequests`, `createRequest`, `respondToRequest`, `confirmSelfPickupComplete`
 - Delivery: `listDeliveries`, `claimDelivery`, `advanceDelivery`
 - Admin/analytics: `listUsers`, `verifyUser`, `listActivityLogs`, `getPlatformStats`

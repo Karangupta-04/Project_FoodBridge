@@ -79,15 +79,84 @@ html.dark .hover\:bg-slate-100:hover {
 /* Leaflet map refinements */
 .leaflet-container {
   font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+  background-color: #f1f5f9;
   z-index: 1;
 }
 
 .leaflet-popup-content-wrapper {
   border-radius: 16px;
   padding: 2px;
-  box-shadow: 0 10px 30px rgba(32, 42, 38, 0.14);
+  background-color: #ffffff;
+  color: #202a26;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+}
+
+.leaflet-popup-tip {
+  background-color: #ffffff;
 }
 
 .leaflet-popup-content {
   margin: 12px 14px;
+}
+
+.leaflet-control-zoom {
+  border: 1px solid rgba(203, 213, 225, 0.9) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12) !important;
+}
+
+.leaflet-control-zoom a {
+  color: #202a26 !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  font-weight: 700 !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #eef7f3 !important;
+  color: #176b4d !important;
+}
+
+.fb-div-icon {
+  background: transparent;
+  border: none;
+}
+
+.fb-gps-dot-wrapper {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fb-gps-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: rgba(37, 99, 235, 0.32);
+  animation: fb-gps-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.fb-gps-core {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background-color: #2563eb;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.55);
+}
+
+@keyframes fb-gps-ping {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.9;
+  }
+  75%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
 }

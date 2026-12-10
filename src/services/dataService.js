@@ -6,7 +6,7 @@ import {
   DEMO_DELIVERIES,
   DEMO_LOGS,
 } from '../data/demoSeed';
-import { compressImageToDataUrl } from '../utils/formatters';
+import { compressImageToDataUrl, isValidCoordinates } from '../utils/formatters';
 
 const DEMO_STORAGE_KEY = 'foodbridge_demo_v1';
 const DEMO_SESSION_KEY = 'foodbridge_demo_user_id';
@@ -270,10 +270,19 @@ export const dataService = {
   },
 
   async updateProfile(profileId, updates) {
+    const cleanUpdates = { ...updates };
+    if ('latitude' in cleanUpdates || 'longitude' in cleanUpdates) {
+      if (!isValidCoordinates(cleanUpdates.latitude, cleanUpdates.longitude)) {
+        throw new Error('Please choose a valid map location before saving.');
+      }
+      cleanUpdates.latitude = Number(cleanUpdates.latitude);
+      cleanUpdates.longitude = Number(cleanUpdates.longitude);
+    }
+
     if (isSupabaseConfigured) {
       const { data, error } = await supabase
         .from('profiles')
-        .update(updates)
+        .update(cleanUpdates)
         .eq('id', profileId)
         .select()
         .single();
@@ -283,7 +292,7 @@ export const dataService = {
     const db = loadDemoDb();
     const idx = db.profiles.findIndex((p) => p.id === profileId);
     if (idx === -1) throw new Error('Profile not found.');
-    db.profiles[idx] = { ...db.profiles[idx], ...updates };
+    db.profiles[idx] = { ...db.profiles[idx], ...cleanUpdates };
     saveDemoDb(db);
     return db.profiles[idx];
   },
@@ -334,12 +343,21 @@ export const dataService = {
     if (actorProfile?.verification_status !== 'verified') {
       throw new Error('Only verified providers can publish surplus food listings.');
     }
+    if (!isValidCoordinates(payload.latitude, payload.longitude)) {
+      throw new Error('Please select a valid pickup location on the map.');
+    }
+
+    const cleanPayload = {
+      ...payload,
+      latitude: Number(payload.latitude),
+      longitude: Number(payload.longitude),
+    };
 
     if (isSupabaseConfigured) {
       const { data, error } = await supabase
         .from('food_listings')
         .insert({
-          ...payload,
+          ...cleanPayload,
           provider_id: actorProfile.id,
           status: 'available',
         })
@@ -351,7 +369,7 @@ export const dataService = {
         action: 'listing_created',
         entity_type: 'food_listing',
         entity_id: data.id,
-        summary: `${actorProfile.organization_name || actorProfile.full_name} listed ${payload.servings_estimate} meals (${payload.title}).`,
+        summary: `${actorProfile.organization_name || actorProfile.full_name} listed ${cleanPayload.servings_estimate} meals (${cleanPayload.title}).`,
       });
       return data;
     }
@@ -360,8 +378,8 @@ export const dataService = {
     const newListing = {
       id: uid('demo-listing'),
       provider_id: actorProfile.id,
-      ...payload,
-      prepared_at: payload.prepared_at || new Date().toISOString(),
+      ...cleanPayload,
+      prepared_at: cleanPayload.prepared_at || new Date().toISOString(),
       status: 'available',
       created_at: new Date().toISOString(),
     };
@@ -372,11 +390,64 @@ export const dataService = {
       action: 'listing_created',
       entity_type: 'food_listing',
       entity_id: newListing.id,
-      summary: `${actorProfile.organization_name || actorProfile.full_name} listed ${payload.servings_estimate} meals (${payload.title}).`,
+      summary: `${actorProfile.organization_name || actorProfile.full_name} listed ${cleanPayload.servings_estimate} meals (${cleanPayload.title}).`,
       created_at: new Date().toISOString(),
     });
     saveDemoDb(db);
     return enrichListing(newListing, db.profiles);
+  },
+
+  async updateListing(listingId, updates, actorProfile) {
+    const cleanUpdates = { ...updates };
+    if ('latitude' in cleanUpdates || 'longitude' in cleanUpdates) {
+      if (!isValidCoordinates(cleanUpdates.latitude, cleanUpdates.longitude)) {
+        throw new Error('Please select a valid pickup location on the map.');
+      }
+      cleanUpdates.latitude = Number(cleanUpdates.latitude);
+      cleanUpdates.longitude = Number(cleanUpdates.longitude);
+    }
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase
+        .from('food_listings')
+        .update(cleanUpdates)
+        .eq('id', listingId)
+        .select('*, provider:profiles!provider_id(*)')
+        .single();
+      if (error) throw error;
+      if (actorProfile?.id) {
+        await supabase.from('activity_logs').insert({
+          actor_id: actorProfile.id,
+          action: 'listing_updated',
+          entity_type: 'food_listing',
+          entity_id: listingId,
+          summary: `${actorProfile.organization_name || actorProfile.full_name} updated listing "${data.title}".`,
+        });
+      }
+      return data;
+    }
+
+    const db = loadDemoDb();
+    const idx = db.listings.findIndex((l) => l.id === listingId);
+    if (idx === -1) throw new Error('Listing not found.');
+    db.listings[idx] = {
+      ...db.listings[idx],
+      ...cleanUpdates,
+      updated_at: new Date().toISOString(),
+    };
+    if (actorProfile?.id) {
+      db.logs.unshift({
+        id: uid('log'),
+        actor_id: actorProfile.id,
+        action: 'listing_updated',
+        entity_type: 'food_listing',
+        entity_id: listingId,
+        summary: `${actorProfile.organization_name || actorProfile.full_name} updated listing "${db.listings[idx].title}".`,
+        created_at: new Date().toISOString(),
+      });
+    }
+    saveDemoDb(db);
+    return enrichListing(db.listings[idx], db.profiles);
   },
 
   async updateListingStatus(listingId, status) {

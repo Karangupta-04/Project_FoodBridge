@@ -7,6 +7,7 @@ import {
   PackageCheck,
   Clock,
   Phone,
+  ExternalLink,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
@@ -18,7 +19,7 @@ import {
 import { StatCard, EmptyState } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { VerificationBanner } from '../components/common/VerificationBanner';
-import { FoodMap } from '../components/map/FoodMap';
+import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function VolunteerDashboard() {
   const { profile } = useAuth();
@@ -100,11 +101,13 @@ export function VolunteerDashboard() {
             latitude: selectedTask.listing?.latitude || selectedTask.provider.latitude,
             longitude: selectedTask.listing?.longitude || selectedTask.provider.longitude,
             label: selectedTask.provider.organization_name || 'Provider',
+            address: selectedTask.listing?.pickup_address || selectedTask.provider.address,
           },
           dropoff: {
             latitude: selectedTask.ngo.latitude,
             longitude: selectedTask.ngo.longitude,
             label: selectedTask.ngo.organization_name || 'NGO',
+            address: selectedTask.ngo.address,
           },
         }
       : null;
@@ -428,7 +431,41 @@ export function VolunteerDashboard() {
                 </p>
               </div>
             </div>
-            <FoodMap routePair={activeRoutePair} heightClass="h-[460px]" />
+            <FoodBridgeMap
+              mode="route"
+              routePair={activeRoutePair}
+              enableCurrentLocation={true}
+              enableSearch={false}
+              heightClass="h-[440px]"
+            />
+            {activeRoutePair && (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                    `${activeRoutePair.pickup.latitude},${activeRoutePair.pickup.longitude}`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-secondary justify-center py-2 text-xs"
+                >
+                  <MapPin className="h-3.5 w-3.5 text-forest-600" />
+                  Pickup Nav
+                  <ExternalLink className="h-3 w-3 opacity-70" />
+                </a>
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                    `${activeRoutePair.dropoff.latitude},${activeRoutePair.dropoff.longitude}`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-secondary justify-center py-2 text-xs"
+                >
+                  <Navigation className="h-3.5 w-3.5 text-sky-600" />
+                  Drop-off Nav
+                  <ExternalLink className="h-3 w-3 opacity-70" />
+                </a>
+              </div>
+            )}
           </div>
         </div>
       </div>

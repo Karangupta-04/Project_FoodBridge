@@ -1,8 +1,13 @@
 import { useState } from 'react';
-import { X, Truck, Store, AlertCircle } from 'lucide-react';
+import { X, Truck, Store, AlertCircle, MapPin, Navigation } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { useAuth } from '../../context/AuthContext';
-import { getUrgencyMeta } from '../../utils/formatters';
+import {
+  calculateDistanceKm,
+  getUrgencyMeta,
+  isValidCoordinates,
+} from '../../utils/formatters';
+import { FoodBridgeMap } from '../map/FoodBridgeMap';
 
 export function RequestFoodModal({ listing, onClose, onSubmitted }) {
   const { profile } = useAuth();
@@ -13,6 +18,15 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
   const [error, setError] = useState('');
 
   const urgency = getUrgencyMeta(listing.expires_at);
+  const distanceKm = profile
+    ? calculateDistanceKm(
+        profile.latitude,
+        profile.longitude,
+        listing.latitude,
+        listing.longitude
+      )
+    : null;
+  const hasCoords = isValidCoordinates(listing.latitude, listing.longitude);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -35,8 +49,8 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/50 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-elevated">
+    <div className="fixed inset-0 z-[1100] flex items-center justify-center overflow-y-auto bg-charcoal/50 p-4 backdrop-blur-sm">
+      <div className="my-auto max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-elevated dark:border-slate-800 dark:bg-[#15201B]">
         <div className="flex items-start justify-between gap-4">
           <div>
             <span
@@ -60,6 +74,46 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
           </button>
         </div>
 
+        {/* Pickup Location Preview inside Modal */}
+        <div className="mt-4 space-y-2 rounded-2xl border border-slate-200/80 bg-canvas p-3 dark:border-slate-700 dark:bg-[#101A16]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-charcoal">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-forest-600" />
+              <span className="line-clamp-1">{listing.pickup_address}</span>
+            </span>
+            <div className="flex items-center gap-2">
+              {distanceKm !== null && (
+                <span className="rounded-full bg-forest-50 px-2 py-0.5 text-[11px] font-bold text-forest-700">
+                  {distanceKm} km away
+                </span>
+              )}
+              {hasCoords && (
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                    `${listing.latitude},${listing.longitude}`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-forest-700 hover:underline"
+                >
+                  <Navigation className="h-3 w-3" />
+                  Directions
+                </a>
+              )}
+            </div>
+          </div>
+          {hasCoords && (
+            <FoodBridgeMap
+              mode="browse"
+              listings={[listing]}
+              heightClass="h-36"
+              enableSearch={false}
+              enableCurrentLocation={false}
+              showStyleToggle={false}
+            />
+          )}
+        </div>
+
         {error && (
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -67,7 +121,7 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-charcoal">
               Servings Needed (Max {listing.servings_estimate})
