@@ -119,7 +119,7 @@ export function VolunteerDashboard() {
       <VerificationBanner />
 
       <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
+        <p className="text-base font-extrabold uppercase tracking-wide text-forest-600 dark:text-forest-400 sm:text-lg md:text-xl">
           {t('volunteer.hubLabel')}
         </p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">

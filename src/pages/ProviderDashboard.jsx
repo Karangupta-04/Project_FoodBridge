@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   Plus,
   Package,
@@ -54,6 +54,7 @@ export function ProviderDashboard() {
   const [formError, setFormError] = useState('');
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
+  const fileInputRef = useRef(null);
 
   const [form, setForm] = useState({
     title: '',
@@ -101,15 +102,36 @@ export function ProviderDashboard() {
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (imagePreview?.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreview);
+    }
     setImageFile(file);
     setImagePreview(URL.createObjectURL(file));
+  };
+
+  const handleRemovePhoto = () => {
+    if (imagePreview?.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreview);
+    }
+    setImageFile(null);
+    setImagePreview('');
+    setEditingImageUrl('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   };
 
   const resetForm = useCallback(() => {
     setEditingListingId(null);
     setEditingImageUrl('');
     setImageFile(null);
-    setImagePreview('');
+    setImagePreview((prev) => {
+      if (prev?.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return '';
+    });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
     setFormError('');
     setForm({
       title: '',
@@ -165,9 +187,7 @@ export function ProviderDashboard() {
     setFormError('');
     setSubmitting(true);
     try {
-      let uploadedUrl =
-        editingImageUrl ||
-        'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=900&q=80';
+      let uploadedUrl = editingImageUrl || null;
       if (imageFile) {
         uploadedUrl = await dataService.uploadFoodImage(imageFile, profile.id);
       }
@@ -253,7 +273,7 @@ export function ProviderDashboard() {
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
+          <p className="text-base font-extrabold uppercase tracking-wide text-forest-600 dark:text-forest-400 sm:text-lg md:text-xl">
             {t('provider.workspaceLabel')}
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
@@ -479,31 +499,42 @@ export function ProviderDashboard() {
                 <label className="mb-1.5 block text-xs font-semibold text-charcoal">
                   {t('provider.foodPhoto')}
                 </label>
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-canvas p-4 text-center transition hover:border-forest-400">
-                  {imagePreview ? (
+                {imagePreview ? (
+                  <div className="space-y-2 rounded-2xl border border-slate-200 bg-canvas p-3 dark:border-slate-700 dark:bg-[#101A16]">
                     <img
                       src={imagePreview}
-                      alt="Food preview"
-                      className="h-36 w-full rounded-xl object-cover"
+                      alt={form.title || t('provider.foodPhoto')}
+                      className="h-40 w-full rounded-xl object-cover"
                     />
-                  ) : (
-                    <>
-                      <UploadCloud className="h-7 w-7 text-forest-600" />
-                      <span className="mt-2 text-xs font-semibold text-charcoal">
-                        {t('provider.uploadPhotoPrompt')}
-                      </span>
-                      <span className="mt-0.5 text-[11px] text-slate-500">
-                        {t('provider.uploadPhotoHint')}
-                      </span>
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-                </label>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRemovePhoto}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-900/60 dark:bg-[#15201B] dark:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {t('provider.removePhoto')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-canvas p-5 text-center transition hover:border-forest-400 dark:border-slate-700 dark:bg-[#101A16]">
+                    <UploadCloud className="h-7 w-7 text-forest-600" />
+                    <span className="mt-2 text-xs font-semibold text-charcoal">
+                      {t('provider.uploadPhotoPrompt')}
+                    </span>
+                    <span className="mt-0.5 text-[11px] text-slate-500">
+                      {t('provider.uploadPhotoHint')}
+                    </span>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                )}
               </div>
 
               <div>
