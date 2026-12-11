@@ -62,6 +62,12 @@ export function AuthProvider({ children }) {
     await refreshProfile();
   };
 
+  const activateCapability = async (targetCapability) => {
+    const updated = await dataService.activateCapability(profile, targetCapability);
+    setProfile(updated);
+    return updated;
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -74,6 +80,7 @@ export function AuthProvider({ children }) {
         signOut,
         refreshProfile,
         resetDemo,
+        activateCapability,
       }}
     >
       {children}

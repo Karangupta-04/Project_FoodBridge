@@ -85,9 +85,10 @@ auth.users
     │ 1:1
     ▼
 profiles
+    ├── 1:N user_capabilities (user_id; unique (user_id, capability))
     ├── 1:N food_listings (provider_id)
     ├── 1:N food_requests (ngo_id)
-    ├── 1:N delivery_tasks (provider_id / ngo_id / volunteer_id)
+    ├── 1:N delivery_tasks (provider_id / ngo_id / volunteer_id; chk_delivery_volunteer_not_provider)
     └── 1:N activity_logs (actor_id)
 
 food_listings
@@ -96,10 +97,11 @@ food_listings
 ```
 
 ### Tables
-- `profiles`: application identity, role, verification, organization and location.
+- `profiles`: application identity, primary `role`, verification, organization and location.
+- `user_capabilities`: secondary dual-role capabilities (`provider` / `volunteer`) mapped to `profiles.id` without mutating `profiles.role`.
 - `food_listings`: surplus food offers.
 - `food_requests`: NGO requests against listings.
-- `delivery_tasks`: logistics record for an approved request.
+- `delivery_tasks`: logistics record for an approved request (with `chk_delivery_volunteer_not_provider` preventing self-delivery).
 - `activity_logs`: audit/impact activity stream.
 
 See `supabase/schema.sql` for exact columns, constraints, indexes, triggers and RLS. This overview is not a replacement for the SQL source.

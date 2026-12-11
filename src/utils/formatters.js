@@ -40,6 +40,50 @@ export const ROLE_META = {
   },
 };
 
+export const CAPABILITY_META = {
+  provider: {
+    label: 'Food Provider',
+    shortLabel: 'Provider',
+    dashboardPath: '/dashboard/provider',
+  },
+  volunteer: {
+    label: 'Riding Volunteer',
+    shortLabel: 'Volunteer',
+    dashboardPath: '/dashboard/volunteer',
+  },
+};
+
+export function getProfileCapabilities(profile) {
+  if (!profile?.role) return [];
+  const caps = new Set([profile.role]);
+  if (Array.isArray(profile.capabilities)) {
+    for (const cap of profile.capabilities) {
+      if (cap) caps.add(cap);
+    }
+  }
+  return Array.from(caps);
+}
+
+export function hasCapability(profile, capability) {
+  if (!profile || !capability) return false;
+  return getProfileCapabilities(profile).includes(capability);
+}
+
+export function isDualRoleUser(profile) {
+  return hasCapability(profile, 'provider') && hasCapability(profile, 'volunteer');
+}
+
+export function getSecondaryCapabilityTarget(profile) {
+  if (!profile || !['provider', 'volunteer'].includes(profile.role)) return null;
+  if (profile.role === 'provider' && !hasCapability(profile, 'volunteer')) {
+    return 'volunteer';
+  }
+  if (profile.role === 'volunteer' && !hasCapability(profile, 'provider')) {
+    return 'provider';
+  }
+  return null;
+}
+
 export function getUrgencyMeta(expiresAt) {
   const now = Date.now();
   const exp = new Date(expiresAt).getTime();

@@ -15,6 +15,7 @@ This is a proposed prioritized roadmap based on repository inspection. Items mar
 
 ## P1 — Validate live Supabase integration
 - [ ] Create/use a dedicated Supabase project and apply `supabase/schema.sql` in a test environment.
+- [ ] Apply `supabase/migrations/20261211_dual_role_capabilities.sql` to live Supabase project and verify dual-role RLS policies (`user_capabilities`, `has_capability`, `chk_delivery_volunteer_not_provider`).
 - [ ] Configure local `.env` using `.env.example`; never commit `.env`.
 - [ ] Test signup/profile trigger and email-confirmation behavior.
 - [ ] Test all role workflows with separate accounts.

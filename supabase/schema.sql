@@ -138,6 +138,25 @@ create table if not exists public.delivery_tasks (
 create index if not exists idx_delivery_tasks_status on public.delivery_tasks(status);
 create index if not exists idx_delivery_tasks_volunteer on public.delivery_tasks(volunteer_id);
 
+alter table public.delivery_tasks
+  drop constraint if exists chk_delivery_volunteer_not_provider;
+alter table public.delivery_tasks
+  add constraint chk_delivery_volunteer_not_provider
+  check (volunteer_id is null or volunteer_id <> provider_id);
+
+-- =============================================================================
+-- 4B. USER CAPABILITIES (DUAL-ROLE PROVIDER <-> VOLUNTEER MAPPING)
+-- =============================================================================
+create table if not exists public.user_capabilities (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  capability public.user_role not null check (capability in ('provider', 'volunteer')),
+  activated_at timestamptz not null default now(),
+  unique (user_id, capability)
+);
+
+create index if not exists idx_user_capabilities_user on public.user_capabilities(user_id);
+
 -- =============================================================================
 -- 5. ACTIVITY LOGS (ADMIN AUDIT & IMPACT STREAM)
 -- =============================================================================
@@ -227,6 +246,13 @@ begin
     coalesce((new.raw_user_meta_data ->> 'latitude')::double precision, 12.9716),
     coalesce((new.raw_user_meta_data ->> 'longitude')::double precision, 77.5946)
   );
+
+  if safe_role in ('provider', 'volunteer') then
+    insert into public.user_capabilities (user_id, capability)
+    values (new.id, safe_role)
+    on conflict (user_id, capability) do nothing;
+  end if;
+
   return new;
 end;
 $$;
@@ -275,10 +301,30 @@ as $$
   );
 $$;
 
+create or replace function public.has_capability(target_capability public.user_role)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.role = target_capability
+  )
+  or exists (
+    select 1 from public.user_capabilities uc
+    where uc.user_id = auth.uid() and uc.capability = target_capability
+  );
+$$;
+
 -- =============================================================================
 -- ENABLE ROW LEVEL SECURITY
 -- =============================================================================
 alter table public.profiles enable row level security;
+alter table public.user_capabilities enable row level security;
+grant select, insert on public.user_capabilities to authenticated;
+grant all on public.user_capabilities to service_role;
 alter table public.food_listings enable row level security;
 alter table public.food_requests enable row level security;
 alter table public.delivery_tasks enable row level security;
@@ -312,6 +358,27 @@ create policy "Users can update own profile non-privileged fields"
     )
   );
 
+-- USER CAPABILITIES POLICIES
+drop policy if exists "Users can read own capabilities or admin can read all" on public.user_capabilities;
+create policy "Users can read own capabilities or admin can read all"
+  on public.user_capabilities for select
+  to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+
+drop policy if exists "Providers and volunteers can activate dual capabilities" on public.user_capabilities;
+create policy "Providers and volunteers can activate dual capabilities"
+  on public.user_capabilities for insert
+  to authenticated
+  with check (
+    user_id = auth.uid()
+    and capability in ('provider', 'volunteer')
+    and public.current_user_role() in ('provider', 'volunteer')
+    and exists (
+      select 1 from public.profiles p
+      where p.id = auth.uid() and p.verification_status <> 'rejected'
+    )
+  );
+
 -- FOOD LISTINGS POLICIES
 drop policy if exists "Public can view available or active listings" on public.food_listings;
 create policy "Public can view available or active listings"
@@ -324,7 +391,7 @@ create policy "Verified providers can insert listings"
   to authenticated
   with check (
     provider_id = auth.uid()
-    and public.current_user_role() = 'provider'
+    and public.has_capability('provider')
     and public.is_verified_user()
   );
 
@@ -341,7 +408,19 @@ create policy "Provider owner, involved NGO/volunteer, or admin can update listi
     )
     or exists (
       select 1 from public.delivery_tasks d
-      where d.listing_id = id and (d.volunteer_id = auth.uid() or public.current_user_role() = 'volunteer')
+      where d.listing_id = id and d.volunteer_id = auth.uid()
+    )
+  )
+  with check (
+    provider_id = auth.uid()
+    or public.is_admin()
+    or exists (
+      select 1 from public.food_requests r
+      where r.listing_id = id and r.ngo_id = auth.uid()
+    )
+    or exists (
+      select 1 from public.delivery_tasks d
+      where d.listing_id = id and d.volunteer_id = auth.uid()
     )
   );
 
@@ -359,7 +438,7 @@ create policy "Involved NGO, provider, volunteer or admin can read requests"
   using (
     ngo_id = auth.uid()
     or public.is_admin()
-    or public.current_user_role() = 'volunteer'
+    or public.has_capability('volunteer')
     or exists (
       select 1 from public.food_listings l
       where l.id = listing_id and l.provider_id = auth.uid()
@@ -402,7 +481,7 @@ create policy "Authenticated participants can view delivery tasks"
     provider_id = auth.uid()
     or ngo_id = auth.uid()
     or volunteer_id = auth.uid()
-    or public.current_user_role() = 'volunteer'
+    or public.has_capability('volunteer')
     or public.is_admin()
   );
 
@@ -424,8 +503,20 @@ create policy "Volunteers can claim unassigned tasks or update own tasks"
     or (
       volunteer_id is null
       and status = 'awaiting_volunteer'
-      and public.current_user_role() = 'volunteer'
+      and provider_id <> auth.uid()
+      and public.has_capability('volunteer')
       and public.is_verified_user()
+    )
+  )
+  with check (
+    public.is_admin()
+    or (
+      (volunteer_id is null or volunteer_id <> provider_id)
+      and (
+        provider_id = auth.uid()
+        or ngo_id = auth.uid()
+        or volunteer_id = auth.uid()
+      )
     )
   );
 
@@ -471,3 +562,6 @@ create policy "Owners can delete their food images"
   on storage.objects for delete
   to authenticated
   using (bucket_id = 'food-images' and owner = auth.uid());
+
+-- Refresh PostgREST schema cache
+notify pgrst, 'reload schema';

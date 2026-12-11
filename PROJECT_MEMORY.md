@@ -42,13 +42,13 @@ Routes in `src/App.jsx`:
 - `/explore` — ExplorePage
 - `/auth` — AuthPage
 - `/profile` — authenticated ProfilePage
-- `/dashboard/provider` — provider-only dashboard
+- `/dashboard/provider` — provider-capability dashboard (original Providers + Volunteers who activated Provider capability)
 - `/dashboard/ngo` — NGO-only dashboard
-- `/dashboard/volunteer` — volunteer-only dashboard
+- `/dashboard/volunteer` — volunteer-capability dashboard (original Volunteers + Providers who activated Volunteer capability)
 - `/dashboard/admin` — admin-only dashboard
 - Unknown routes redirect to `/`.
 
-`AuthProvider` in `src/context/AuthContext.jsx` exposes profile/loading/live-mode state and sign-in, demo persona sign-in, sign-up, sign-out, profile refresh and demo reset operations. `ProtectedRoute` enforces authentication and allowed roles at the client route layer. Treat client-side route guards as UX, not a substitute for database authorization; RLS is essential.
+`AuthProvider` in `src/context/AuthContext.jsx` exposes profile/loading/live-mode state and sign-in, demo persona sign-in, sign-up, sign-out, profile refresh, capability activation (`activateCapability`) and demo reset operations. `ProtectedRoute` enforces authentication and allowed capabilities (`hasCapability`) at the client route layer. Treat client-side route guards as UX, not a substitute for database authorization; RLS is essential.
 
 ## 5. Main source structure
 - `src/App.jsx`: app shell, routing, AuthProvider, navbar/footer.
@@ -60,12 +60,12 @@ Routes in `src/App.jsx`:
 - `src/data/demoSeed.js`: sample profiles/listings/requests/deliveries/activity logs.
 - `src/services/geocodingService.js`: location autocomplete search, reverse geocoding, and nearby landmark lookup via Geoapify (optional `VITE_GEOAPIFY_API_KEY`) or Photon (Komoot) + OpenStreetMap Nominatim.
 - `src/utils/formatters.js`: formatting, distance/ETA calculations, coordinate validation helpers, and image compression helpers (includes `compressImageToDataUrl` used by data service).
-- `src/components/common/`: FoodImage, ProtectedRoute, StatCard, StatusBadge, VerificationBanner.
+- `src/components/common/`: FoodImage, ProtectedRoute, StatCard, StatusBadge, VerificationBanner, DualRoleWorkspaceBar.
 - `src/components/layout/`: Navbar, Footer.
 - `src/components/map/`: FoodBridgeMap (unified React Leaflet map supporting `browse`, `picker`, and `route` modes), mapIcons, plus thin FoodMap and LocationPickerMap wrappers.
 - `src/components/ngo/`: RequestFoodModal.
 - `src/pages/`: LandingPage, ExplorePage, AuthPage, ProfilePage, ProviderDashboard, NgoDashboard, VolunteerDashboard, AdminDashboard.
-- `supabase/schema.sql`: PostgreSQL schema, enums, triggers, RLS, Storage bucket/policies.
+- `supabase/schema.sql` and `supabase/migrations/20261211_dual_role_capabilities.sql`: PostgreSQL schema, enums, triggers, `user_capabilities` dual-role mapping table, `has_capability()` RLS helper, self-delivery constraint, RLS and Storage bucket/policies.
 - `supabase/seed.sql`: comments/instructions for promoting admin and verifying demo/test accounts; it does not insert auth users.
 - `SUPABASE_SETUP.md`: backend setup guide.
 - `vercel.json`: all routes rewrite to `/index.html`.
@@ -91,12 +91,14 @@ Tables:
    - UUID id; listing_id → food_listings; request_id unique → food_requests; provider_id, ngo_id, optional volunteer_id; status, claimed_at, picked_up_at, delivered_at, delivery_notes, timestamps
 5. `activity_logs`
    - UUID id; optional actor_id → profiles; action, entity_type, optional entity_id, summary, created_at
+6. `user_capabilities`
+   - UUID id; user_id → profiles; capability (`provider` | `volunteer`), activated_at, unique `(user_id, capability)`. Preserves `profiles.role` as the immutable primary role while enabling dual-role Provider <-> Volunteer workflows on the same account.
 
 The schema also defines `set_updated_at()` triggers for updated tables and an `on_auth_user_created` trigger/function to create a profile after auth signup. Inspect exact SQL before changing schema or policies.
 
 ## 7. Data service operations (observed in src/services/dataService.js)
 - Demo utilities: `resetDemoData`, `getDemoPersonas`
-- Authentication/profile: `getCurrentProfile`, `signIn`, `signInAsDemoPersona`, `signUp`, `signOut`, `updateProfile`
+- Authentication/profile: `getCurrentProfile`, `signIn`, `signInAsDemoPersona`, `signUp`, `signOut`, `updateProfile`, `activateCapability`
 - Food listing: `uploadFoodImage`, `listListings`, `createListing`, `updateListing`, `updateListingStatus`, `deleteListing`
 - Requests: `listRequests`, `createRequest`, `respondToRequest`, `confirmSelfPickupComplete`
 - Delivery: `listDeliveries`, `claimDelivery`, `advanceDelivery`

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Truck,
   MapPin,
@@ -8,6 +9,8 @@ import {
   Clock,
   Phone,
   ExternalLink,
+  AlertCircle,
+  ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
@@ -19,18 +22,29 @@ import {
 import { StatCard, EmptyState } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { VerificationBanner } from '../components/common/VerificationBanner';
+import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function VolunteerDashboard() {
   const { profile } = useAuth();
+  const location = useLocation();
   const [tasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
   const [deliveryNotes, setDeliveryNotes] = useState({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+  const [actionError, setActionError] = useState('');
+
+  useEffect(() => {
+    if (!location.hash) return;
+    const id = location.hash.slice(1);
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [location.hash]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setActionError('');
     try {
       const rows = await dataService.listDeliveries();
       setTasks(rows);
@@ -40,31 +54,41 @@ export function VolunteerDashboard() {
           if (updated) return updated;
         }
         return (
-          rows.find((r) => ['awaiting_volunteer', 'claimed', 'picked_up'].includes(r.status)) ||
+          rows.find(
+            (r) =>
+              (r.status === 'awaiting_volunteer' && r.provider_id !== profile?.id) ||
+              (r.volunteer_id === profile?.id && ['claimed', 'picked_up'].includes(r.status))
+          ) ||
           rows[0] ||
           null
         );
       });
+    } catch (err) {
+      setActionError(err.message || 'Could not load volunteer delivery missions.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [profile?.id]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
   const handleClaim = async (taskId) => {
+    setActionError('');
     setBusyId(taskId);
     try {
       await dataService.claimDelivery(taskId, profile);
       await loadData();
+    } catch (err) {
+      setActionError(err.message || 'Could not claim this delivery assignment.');
     } finally {
       setBusyId(null);
     }
   };
 
   const handleAdvance = async (task, nextStatus) => {
+    setActionError('');
     setBusyId(task.id);
     try {
       await dataService.advanceDelivery(
@@ -74,12 +98,17 @@ export function VolunteerDashboard() {
         deliveryNotes[task.id] || ''
       );
       await loadData();
+    } catch (err) {
+      setActionError(err.message || 'Could not update delivery status.');
     } finally {
       setBusyId(null);
     }
   };
 
   const openMissions = tasks.filter((t) => t.status === 'awaiting_volunteer');
+  const eligibleOpenMissions = openMissions.filter(
+    (t) => t.provider_id !== profile?.id
+  );
   const myActive = tasks.filter(
     (t) =>
       t.volunteer_id === profile?.id && ['claimed', 'picked_up'].includes(t.status)
@@ -115,10 +144,20 @@ export function VolunteerDashboard() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <VerificationBanner />
+      <DualRoleWorkspaceBar activeMode="volunteer" />
+
+      {actionError && (
+        <div className="mb-6 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
 
       <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-          Volunteer Logistics Hub
+        <p className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+          {profile?.role === 'provider'
+            ? 'Riding Volunteer Hub • Dual-Role Mode'
+            : 'Volunteer Logistics Hub'}
         </p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
           {profile?.full_name} &middot; {profile?.organization_name || 'Rescue Courier'}
@@ -128,8 +167,8 @@ export function VolunteerDashboard() {
       <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="Open Pickups"
-          value={openMissions.length}
-          hint="Ready to claim now"
+          value={eligibleOpenMissions.length}
+          hint="Eligible missions ready to claim"
           icon={Clock}
           accent="urgency"
         />
@@ -232,6 +271,26 @@ export function VolunteerDashboard() {
                         </div>
                       </div>
 
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                        <span className="rounded-full bg-forest-50 px-2.5 py-0.5 text-forest-700">
+                          1. Accepted
+                        </span>
+                        <span className="text-slate-300">&rarr;</span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 ${
+                            task.status === 'picked_up'
+                              ? 'bg-sky-50 text-sky-800'
+                              : 'bg-slate-100 text-slate-400'
+                          }`}
+                        >
+                          2. Picked Up &bull; In Transit
+                        </span>
+                        <span className="text-slate-300">&rarr;</span>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-400">
+                          3. Delivered
+                        </span>
+                      </div>
+
                       {task.status === 'picked_up' && (
                         <div className="mt-3">
                           <input
@@ -265,7 +324,27 @@ export function VolunteerDashboard() {
                             Confirm Food Picked Up (En Route)
                           </button>
                         )}
-                        {task.status === 'picked_up' && (
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                        <span className="rounded-full bg-forest-50 px-2.5 py-0.5 text-forest-700">
+                          1. Accepted
+                        </span>
+                        <span className="text-slate-300">&rarr;</span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 ${
+                            task.status === 'picked_up'
+                              ? 'bg-sky-50 text-sky-800'
+                              : 'bg-slate-100 text-slate-400'
+                          }`}
+                        >
+                          2. Picked Up &bull; In Transit
+                        </span>
+                        <span className="text-slate-300">&rarr;</span>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-400">
+                          3. Delivered
+                        </span>
+                      </div>
+
+                      {task.status === 'picked_up' && (
                           <button
                             type="button"
                             disabled={busyId === task.id}
@@ -288,9 +367,9 @@ export function VolunteerDashboard() {
           </section>
 
           {/* Open Missions */}
-          <section>
+          <section id="available-deliveries" className="scroll-mt-24">
             <h2 className="text-lg font-extrabold text-charcoal">
-              Available Rescue Missions ({openMissions.length})
+              Available Rescue Missions ({eligibleOpenMissions.length})
             </h2>
 
             {loading ? (
@@ -306,6 +385,7 @@ export function VolunteerDashboard() {
             ) : (
               <div className="mt-3 space-y-4">
                 {openMissions.map((task) => {
+                  const isOwnListing = task.provider_id === profile?.id;
                   const urgency = getUrgencyMeta(task.listing?.expires_at);
                   const dist = calculateDistanceKm(
                     task.listing?.latitude || task.provider?.latitude,
@@ -325,13 +405,19 @@ export function VolunteerDashboard() {
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <StatusBadge status={task.status} />
                           <span
                             className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${urgency.badgeClass}`}
                           >
                             {urgency.timeLeftText}
                           </span>
+                          {isOwnListing && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                              <ShieldAlert className="h-3 w-3" />
+                              Your Listing
+                            </span>
+                          )}
                         </div>
                         <span className="text-xs font-bold text-charcoal">
                           {task.request?.requested_servings ||
@@ -357,20 +443,22 @@ export function VolunteerDashboard() {
                         </span>
                       </div>
 
-                      <div className="mt-4 flex items-center justify-between">
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] text-slate-400">
-                          Created {formatRelativeTime(task.created_at)}
+                          {isOwnListing
+                            ? 'Another volunteer must claim your own food batch.'
+                            : `Created ${formatRelativeTime(task.created_at)}`}
                         </span>
                         <button
                           type="button"
-                          disabled={busyId === task.id}
+                          disabled={busyId === task.id || isOwnListing}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleClaim(task.id);
                           }}
                           className="btn-primary py-2 text-xs"
                         >
-                          Claim Pickup Mission
+                          {isOwnListing ? 'Own Listing (Ineligible)' : 'Claim Pickup Mission'}
                         </button>
                       </div>
                     </div>
@@ -381,11 +469,16 @@ export function VolunteerDashboard() {
           </section>
 
           {/* Completed Runs */}
-          {myCompleted.length > 0 && (
-            <section>
-              <h2 className="text-lg font-extrabold text-charcoal">
-                Completed Deliveries
-              </h2>
+          <section id="delivery-history" className="scroll-mt-24">
+            <h2 className="text-lg font-extrabold text-charcoal">
+              My Delivery History ({myCompleted.length})
+            </h2>
+            {myCompleted.length === 0 ? (
+              <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-500">
+                Completed food rescue deliveries will appear here with handoff notes and
+                meal counts.
+              </div>
+            ) : (
               <div className="mt-3 space-y-3">
                 {myCompleted.map((task) => (
                   <div
@@ -412,8 +505,8 @@ export function VolunteerDashboard() {
                   </div>
                 ))}
               </div>
-            </section>
-          )}
+            )}
+          </section>
         </div>
 
         {/* Sticky Route Map Column */}

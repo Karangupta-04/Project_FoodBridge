@@ -11,7 +11,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import { formatRelativeTime, ROLE_META } from '../utils/formatters';
+import {
+  formatRelativeTime,
+  ROLE_META,
+  CAPABILITY_META,
+  getProfileCapabilities,
+} from '../utils/formatters';
 import { StatCard } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 
@@ -164,6 +169,16 @@ export function AdminDashboard() {
                         <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200">
                           {ROLE_META[u.role]?.label || u.role}
                         </span>
+                        {getProfileCapabilities(u)
+                          .filter((cap) => cap !== u.role)
+                          .map((cap) => (
+                            <span
+                              key={cap}
+                              className="rounded-md bg-forest-50 px-2 py-0.5 text-[11px] font-bold text-forest-700 ring-1 ring-forest-200"
+                            >
+                              + {CAPABILITY_META[cap]?.label || cap}
+                            </span>
+                          ))}
                       </div>
                       <h3 className="mt-1.5 text-sm font-bold text-charcoal">
                         {u.organization_name || u.full_name}
