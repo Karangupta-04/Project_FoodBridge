@@ -181,7 +181,10 @@ export function AdminDashboard() {
                               key={cap}
                               className="rounded-md bg-forest-50 px-2 py-0.5 text-[11px] font-bold text-forest-700 ring-1 ring-forest-200"
                             >
-                              + {CAPABILITY_META[cap]?.label || cap}
+                              +{' '}
+                              {t(`roles.${cap}.label`) !== `roles.${cap}.label`
+                                ? t(`roles.${cap}.label`)
+                                : CAPABILITY_META[cap]?.label || cap}
                             </span>
                           ))}
                       </div>

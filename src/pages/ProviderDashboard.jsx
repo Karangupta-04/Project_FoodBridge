@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Plus,
   Package,
@@ -44,6 +45,7 @@ const defaultExpiryLocal = (hoursAhead = 4) => {
 export function ProviderDashboard() {
   const { profile } = useAuth();
   const { t } = useLanguage();
+  const location = useLocation();
   const [listings, setListings] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -260,16 +262,21 @@ export function ProviderDashboard() {
   };
 
   const handleRespond = async (request, decision) => {
-    await dataService.respondToRequest({
-      request,
-      decision,
-      providerProfile: profile,
-      responseNote:
-        decision === 'approved'
-          ? t('provider.defaultApproveNote')
-          : t('provider.defaultRejectNote'),
-    });
-    await loadData();
+    setActionError('');
+    try {
+      await dataService.respondToRequest({
+        request,
+        decision,
+        providerProfile: profile,
+        responseNote:
+          decision === 'approved'
+            ? t('provider.defaultApproveNote')
+            : t('provider.defaultRejectNote'),
+      });
+      await loadData();
+    } catch (err) {
+      setActionError(err.message || 'Could not update request status.');
+    }
   };
 
   const handleStatusChange = async (listingId, nextStatus) => {
@@ -489,6 +496,19 @@ export function ProviderDashboard() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
+                    {t('provider.preparationTime')}
+                  </label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={form.prepared_at}
+                    onChange={(e) => setForm({ ...form, prepared_at: e.target.value })}
+                    className="input-field"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-charcoal">
                     {t('provider.pickupDeadline')}
                   </label>
                   <input
@@ -523,7 +543,7 @@ export function ProviderDashboard() {
                   ) && (
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                        Food Availability
+                        {t('provider.foodAvailability')}
                       </label>
                       <select
                         value={form.availability_status}
@@ -532,9 +552,9 @@ export function ProviderDashboard() {
                         }
                         className="input-field"
                       >
-                        <option value="available">Available for Requests</option>
-                        <option value="cancelled">Paused / Unavailable</option>
-                        <option value="expired">Expired / Closed</option>
+                        <option value="available">{t('provider.availabilityAvailable')}</option>
+                        <option value="cancelled">{t('provider.availabilityPaused')}</option>
+                        <option value="expired">{t('provider.availabilityExpired')}</option>
                       </select>
                     </div>
                   )}
@@ -833,7 +853,7 @@ export function ProviderDashboard() {
                                 onClick={() => handleStatusChange(item.id, 'cancelled')}
                                 className="text-xs font-semibold text-slate-500 hover:text-charcoal"
                               >
-                                Pause
+                                {t('provider.pauseListing')}
                               </button>
                             )}
                             <button
@@ -852,7 +872,7 @@ export function ProviderDashboard() {
                               className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:text-forest-800"
                             >
                               <Pencil className="h-3.5 w-3.5" />
-                              Edit
+                              {t('common.edit')}
                             </button>
                             {new Date(item.expires_at).getTime() > Date.now() && (
                               <button
@@ -860,7 +880,7 @@ export function ProviderDashboard() {
                                 onClick={() => handleStatusChange(item.id, 'available')}
                                 className="text-xs font-semibold text-forest-700 hover:text-forest-800"
                               >
-                                Mark Available
+                                {t('provider.markAvailable')}
                               </button>
                             )}
                           </>

@@ -69,7 +69,7 @@ export function ProfilePage() {
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-              {t(`roles.${profile.role}.label`)}
+              {t('profile.primaryRoleLabel')}: {t(`roles.${profile.role}.label`)}
             </p>
             <h1 className="mt-1 text-2xl font-extrabold text-charcoal">
               {profile.organization_name || profile.full_name}
@@ -79,14 +79,16 @@ export function ProfilePage() {
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-semibold text-slate-500">
-                Active Capabilities:
+                {t('profile.activeCapabilitiesLabel')}:
               </span>
               {activeCapabilities.map((cap) => (
                 <span
                   key={cap}
                   className="inline-flex items-center rounded-full border border-forest-200 bg-forest-50 px-2.5 py-0.5 text-[11px] font-bold text-forest-700"
                 >
-                  {CAPABILITY_META[cap]?.label || ROLE_META[cap]?.label || cap}
+                  {t(`roles.${cap}.label`) !== `roles.${cap}.label`
+                    ? t(`roles.${cap}.label`)
+                    : CAPABILITY_META[cap]?.label || ROLE_META[cap]?.label || cap}
                 </span>
               ))}
             </div>

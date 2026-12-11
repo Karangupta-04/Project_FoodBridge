@@ -13,6 +13,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import {
   ROLE_META,
   isDualRoleUser,
@@ -21,6 +22,7 @@ import {
 
 export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
   const { profile, activateCapability, refreshProfile } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const [activating, setActivating] = useState(false);
@@ -47,7 +49,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
           : '/dashboard/provider'
       );
     } catch (err) {
-      setError(err.message || 'Could not activate dual-role capability.');
+      setError(err.message || t('dualRole.activationError'));
     } finally {
       setActivating(false);
     }
@@ -69,17 +71,17 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
             <div>
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-forest-700 dark:text-forest-400">
                 <Sparkles className="h-3.5 w-3.5" />
-                Dual-Role Community Option
+                {t('dualRole.communityOption')}
               </div>
               <h2 className="mt-0.5 text-sm font-extrabold text-charcoal sm:text-base">
                 {isProviderBecomingVolunteer
-                  ? 'Deliver surplus food directly as a Riding Volunteer'
-                  : 'Donate your own surplus food as a Provider'}
+                  ? t('dualRole.providerToVolunteerTitle')
+                  : t('dualRole.volunteerToProviderTitle')}
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
                 {isProviderBecomingVolunteer
-                  ? 'Activate Riding Volunteer mode on this same account to claim nearby food rescue pickups and deliver to NGOs.'
-                  : 'Activate Food Provider mode on this same account to publish surplus batches, manage requests, and connect with nearby NGOs.'}
+                  ? t('dualRole.providerToVolunteerDesc')
+                  : t('dualRole.volunteerToProviderDesc')}
               </p>
             </div>
           </div>
@@ -96,10 +98,10 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
               <UtensilsCrossed className="h-4 w-4" />
             )}
             {activating
-              ? 'Activating...'
+              ? t('dualRole.activating')
               : isProviderBecomingVolunteer
-              ? 'Become a Riding Volunteer'
-              : 'Share Your Surplus Food'}
+              ? t('dualRole.becomeVolunteerCta')
+              : t('dualRole.shareSurplusCta')}
           </button>
         </div>
 
@@ -108,10 +110,11 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
             <div className="flex items-start gap-2">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                Supabase migration pending: table <code>public.user_capabilities</code> is
-                not in the schema cache yet. Run{' '}
-                <code>supabase/migrations/20261211_dual_role_capabilities.sql</code> in the
-                Supabase SQL Editor to enable persistent role switching.
+                {t('dualRole.schemaPendingPrefix')}{' '}
+                <code>public.user_capabilities</code>{' '}
+                {t('dualRole.schemaPendingMiddle')}{' '}
+                <code>supabase/migrations/20261211_dual_role_capabilities.sql</code>{' '}
+                {t('dualRole.schemaPendingSuffix')}
               </span>
             </div>
             <button
@@ -127,7 +130,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
               }}
               className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-[#15201B] dark:text-amber-200"
             >
-              {rechecking ? 'Checking...' : 'Recheck Status'}
+              {rechecking ? t('dualRole.checking') : t('dualRole.recheckStatus')}
             </button>
           </div>
         )}
@@ -144,7 +147,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
 
   const navItems = [
     {
-      label: 'My Provider Dashboard',
+      label: t('dualRole.myProviderDashboard'),
       to: '/dashboard/provider',
       icon: UtensilsCrossed,
       active:
@@ -152,7 +155,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
         location.hash !== '#my-listings',
     },
     {
-      label: 'My Volunteer Dashboard',
+      label: t('dualRole.myVolunteerDashboard'),
       to: '/dashboard/volunteer',
       icon: Truck,
       active:
@@ -160,7 +163,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
         !['#available-deliveries', '#delivery-history'].includes(location.hash),
     },
     {
-      label: 'My Food Listings',
+      label: t('dualRole.myFoodListings'),
       to: '/dashboard/provider#my-listings',
       icon: Package,
       active:
@@ -168,7 +171,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
         location.hash === '#my-listings',
     },
     {
-      label: 'Available Deliveries',
+      label: t('dualRole.availableDeliveries'),
       to: '/dashboard/volunteer#available-deliveries',
       icon: Navigation,
       active:
@@ -176,7 +179,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
         location.hash === '#available-deliveries',
     },
     {
-      label: 'My Delivery History',
+      label: t('dualRole.myDeliveryHistory'),
       to: '/dashboard/volunteer#delivery-history',
       icon: History,
       active:
@@ -184,12 +187,17 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
         location.hash === '#delivery-history',
     },
     {
-      label: 'Profile and Settings',
+      label: t('dualRole.profileAndSettings'),
       to: '/profile',
       icon: Settings,
       active: location.pathname === '/profile',
     },
   ];
+
+  const primaryRoleLabel =
+    t(`roles.${profile.role}.label`) !== `roles.${profile.role}.label`
+      ? t(`roles.${profile.role}.label`)
+      : ROLE_META[profile.role]?.label;
 
   return (
     <div className="card mb-6 p-4 sm:p-5">
@@ -206,17 +214,17 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
           >
             <ArrowRightLeft className="h-3 w-3" />
             {activeMode === 'volunteer'
-              ? 'Active Mode: Riding Volunteer'
+              ? t('dualRole.activeModeVolunteer')
               : activeMode === 'provider'
-              ? 'Active Mode: Food Provider'
-              : 'Dual-Role Account'}
+              ? t('dualRole.activeModeProvider')
+              : t('dualRole.dualRoleAccount')}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
             <CheckCircle2 className="h-3 w-3 text-forest-600" />
-            Primary: {ROLE_META[profile.role]?.label}
+            {t('dualRole.primaryPrefix', { role: primaryRoleLabel })}
           </span>
           <span className="text-[11px] font-medium text-slate-500">
-            Provider &amp; Volunteer enabled on 1 account
+            {t('dualRole.enabledOnOneAccount')}
           </span>
         </div>
 
@@ -230,7 +238,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
             }`}
           >
             <UtensilsCrossed className="h-3.5 w-3.5" />
-            Provider Mode
+            {t('dualRole.providerMode')}
           </Link>
           <Link
             to="/dashboard/volunteer"
@@ -241,7 +249,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
             }`}
           >
             <Truck className="h-3.5 w-3.5" />
-            Volunteer Mode
+            {t('dualRole.volunteerMode')}
           </Link>
         </div>
       </div>
@@ -254,7 +262,7 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
           const Icon = item.icon;
           return (
             <Link
-              key={item.label}
+              key={item.to}
               to={item.to}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                 item.active

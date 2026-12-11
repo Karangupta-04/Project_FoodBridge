@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { ROLE_META } from '../../utils/formatters';
+import { ROLE_META, hasCapability } from '../../utils/formatters';
 
 export function ProtectedRoute({ allowedRoles = [], children }) {
   const { profile, loading } = useAuth();
