@@ -81,7 +81,9 @@ Project_FoodBridge/
 ├── vite.config.js                  # Vite dev server config
 ├── supabase/
 │   ├── schema.sql                  # Enums, tables, triggers, RLS helper functions, RLS & Storage policies
-│   └── seed.sql                    # SQL snippets for admin promotion & test account verification
+│   ├── seed.sql                    # SQL snippets for admin promotion & test account verification
+│   └── migrations/
+│       └── 20261211_dual_role_capabilities.sql # Additive dual-role user_capabilities migration + RLS + schema reload
 └── src/
     ├── App.jsx                     # ThemeProvider, AuthProvider, BrowserRouter, route definitions
     ├── main.jsx                    # React 18 root mount
@@ -103,8 +105,9 @@ Project_FoodBridge/
     │   └── formatters.js           # ROLE_META, FOOD_CATEGORIES, DIETARY_OPTIONS, urgency, Haversine distance, image compression
     ├── components/
     │   ├── common/
+    │   │   ├── DualRoleWorkspaceBar.jsx # Provider <-> Riding Savior activation CTA & dual-role mode switcher
     │   │   ├── FoodImage.jsx       # Image renderer with fallback placeholder
-    │   │   ├── ProtectedRoute.jsx  # Client-side auth & role route guard (UX only; RLS enforces authz)
+    │   │   ├── ProtectedRoute.jsx  # Client-side auth & capability route guard (UX only; RLS enforces authz)
     │   │   ├── StatCard.jsx        # KPI StatCard & EmptyState components
     │   │   ├── StatusBadge.jsx     # Status pill badges for listings, requests, deliveries, verification
     │   │   └── VerificationBanner.jsx # Pending/rejected verification notice + demo admin switch shortcut
@@ -132,7 +135,7 @@ Project_FoodBridge/
 ### Data Flow & Frontend-to-Backend Communication
 - All UI pages/components interact with `src/services/dataService.js` rather than calling `supabase` or `localStorage` directly.
 - `AuthContext.jsx` wraps `dataService` auth/profile operations and subscribes to `supabase.auth.onAuthStateChange` when `isSupabaseConfigured` is `true`.
-- `ProtectedRoute.jsx` handles client-side route redirects (`/auth` if unauthenticated, or `ROLE_META[profile.role].dashboardPath` if role mismatches).
+- `ProtectedRoute.jsx` handles client-side route redirects (`/auth` if unauthenticated, or `ROLE_META[profile.role].dashboardPath` if neither primary role nor active `user_capabilities` matches `allowedRoles`).
 
 ---
 
@@ -178,18 +181,22 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 5. **`public.activity_logs`**
    - `id` (`uuid`, PK, `default gen_random_uuid()`), `actor_id` (`uuid`, FK → `public.profiles(id) on delete set null`)
    - `action`, `entity_type`, `entity_id` (`uuid`), `summary` (`text not null`), `created_at`
+6. **`public.user_capabilities`**
+   - `id` (`uuid`, PK, `default gen_random_uuid()`), `user_id` (`uuid not null`, FK → `public.profiles(id) on delete cascade`), `capability` (`public.user_role` CHECK `in ('provider', 'volunteer')`), `activated_at` (`timestamptz`), `unique (user_id, capability)`.
+   - Preserves `profiles.role` as the immutable primary registered role while enabling dual-role Provider <-> Volunteer functionality on the same account.
 
 ### Database Functions & Triggers
 - `public.set_updated_at()` + triggers on `profiles`, `food_listings`, `food_requests`, `delivery_tasks`.
-- `public.handle_new_user()` (`security definer`, trigger `on_auth_user_created` on `auth.users`): auto-creates `profiles` row on signup, blocks self-escalation to `'admin'`, and auto-verifies `'volunteer'` while setting `'provider'`/`'ngo'` to `'pending'`.
-- RLS helpers (`security definer`): `public.current_user_role()`, `public.is_verified_user()`, `public.is_admin()`.
+- `public.handle_new_user()` (`security definer`, trigger `on_auth_user_created` on `auth.users`): auto-creates `profiles` row on signup, seeds initial `'provider'`/`'volunteer'` row in `user_capabilities`, blocks self-escalation to `'admin'`, and auto-verifies `'volunteer'` while setting `'provider'`/`'ngo'` to `'pending'`.
+- RLS helpers (`security definer`): `public.current_user_role()`, `public.is_verified_user()`, `public.is_admin()`, `public.has_capability(target_capability)`.
 
 ### RLS Policies & Storage
-- **RLS enabled** on all 5 tables:
+- **RLS enabled** on all 6 tables:
   - `profiles`: SELECT restricted to `id = auth.uid() OR public.is_admin()`; UPDATE restricts non-admins from changing `role` or `verification_status`.
-  - `food_listings`: SELECT `using (true)`; INSERT restricted to verified `provider`; UPDATE restricted to provider owner, admin, involved NGO, or volunteer/delivery participant; DELETE restricted to owner or admin.
-  - `food_requests`: SELECT/UPDATE restricted to involved NGO, listing provider, volunteer/assigned courier, or admin; INSERT restricted to verified `ngo`.
-  - `delivery_tasks`: SELECT restricted to participants, `'volunteer'` role, or admin; INSERT restricted to provider or admin; UPDATE allows verified `'volunteer'` to claim unassigned `awaiting_volunteer` tasks or update own tasks.
+  - `user_capabilities`: SELECT restricted to `user_id = auth.uid() OR public.is_admin()`; INSERT restricted to non-rejected `'provider'` / `'volunteer'` activating `'provider'` or `'volunteer'` for `auth.uid()`; explicit `grant select, insert on public.user_capabilities to authenticated`.
+  - `food_listings`: SELECT `using (true)`; INSERT restricted to verified `has_capability('provider')`; UPDATE restricted to provider owner, admin, involved NGO, or assigned volunteer (`d.volunteer_id = auth.uid()`); DELETE restricted to owner or admin.
+  - `food_requests`: SELECT restricted to involved NGO, listing provider, `has_capability('volunteer')`, or admin; INSERT restricted to verified `ngo`; UPDATE restricted to NGO owner, listing provider, assigned volunteer, or admin.
+  - `delivery_tasks`: SELECT restricted to participants, `has_capability('volunteer')`, or admin; INSERT restricted to provider or admin; UPDATE allows verified `has_capability('volunteer')` (`provider_id <> auth.uid()`) to claim unassigned `awaiting_volunteer` tasks or update own tasks; `chk_delivery_volunteer_not_provider` enforces `volunteer_id is null or volunteer_id <> provider_id`.
   - `activity_logs`: SELECT restricted to `public.is_admin()`; INSERT allowed for authenticated `actor_id = auth.uid() or public.is_admin()`.
 - **Storage Bucket:** `food-images` (`public = true`). Public SELECT; authenticated INSERT; owner DELETE (`owner = auth.uid()`).
 
@@ -228,7 +235,8 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 | Riding Savior Logistics | Complete (Code) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up & delivered. |
 | Admin Verification & Oversight | Complete (Code) | `src/pages/AdminDashboard.jsx`, `src/services/dataService.js` | Filter & verify/reject users, category serving bars, live activity feed, expire listings. |
 | Geocoding & Unified Maps | Complete (Code) | `src/components/map/FoodBridgeMap.jsx`, `src/services/geocodingService.js` | CARTO/OSM tiles, Photon/Nominatim/Geoapify search & reverse geocoding, `ResizeObserver` invalidateSize. |
-| Live Supabase End-to-End | Unverified | `supabase/schema.sql`, `src/lib/supabase.js` | Schema & client code exist, but live Supabase runtime & RLS execution have not been verified in this workspace. |
+| Dual-Role Capabilities (`Provider` ↔ `Riding Savior`) | Complete (Code + SQL) | `supabase/migrations/20261211_dual_role_capabilities.sql`, `src/components/common/DualRoleWorkspaceBar.jsx`, `src/services/dataService.js`, `src/utils/formatters.js` | Persistent `user_capabilities` table preserving `profiles.role`, one-click activation, unified EN/HI mode switcher, preparation time & availability controls, and self-delivery prevention. |
+| Live Supabase End-to-End | Partially Verified | `supabase/schema.sql`, `supabase/migrations/20261211_dual_role_capabilities.sql`, `src/lib/supabase.js` | Read-only anon REST probe confirmed `public.user_capabilities` exists in live Supabase schema cache (`42501` vs `404 PGRST205` for nonexistent table); full authenticated live browser flows and `authenticated` grants require executing the latest SQL migration in Supabase SQL Editor. |
 | Automated Tests / Linting | Pending | `package.json` | No unit/integration test runner or linter is configured. |
 
 ---
@@ -270,6 +278,9 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 6. **2026-12-11 — Larger Workspace Titles & Optional Photo Upload (No Default Stock Image)**
    - Enlarged the main workspace eyebrow headings consistently across `ProviderDashboard.jsx`, `NgoDashboard.jsx`, `VolunteerDashboard.jsx`, and `AdminDashboard.jsx` (`text-base font-extrabold uppercase tracking-wide text-forest-600 dark:text-forest-400 sm:text-lg md:text-xl`).
    - Removed the hardcoded Unsplash fallback food image in `ProviderDashboard.jsx` (`image_url` now defaults to `null` when no photo is uploaded), added a **Remove Photo** button (`provider.removePhoto` in `en`/`hi`) with object URL cleanup and file input reset, and updated `README.md` and `PROJECT_CONTEXT.md`.
+7. **2026-12-11 — Dual-Role Capability System & `main` Merge Reconciliation (`Kamal_testing`)**
+   - Implemented capability-based Provider ↔ Riding Savior dual-role switching via `public.user_capabilities`, `public.has_capability()`, `chk_delivery_volunteer_not_provider`, `DualRoleWorkspaceBar.jsx`, `dataService.activateCapability`, ownership & self-delivery guards, preparation time (`prepared_at`), and availability controls.
+   - Reconciled merge `60d49ec` (which brought EN/HI localization, Riding Savior labels, and no-default-photo from `main` into `Kamal_testing`) by restoring capability helpers in `src/utils/formatters.js`, fixing `ProtectedRoute.jsx`, `Navbar.jsx`, `LandingPage.jsx`, `ProviderDashboard.jsx`, and `VolunteerDashboard.jsx` (fixing missing `useLocation`, `isOwnListing` reference, duplicate progress strip, and `#delivery-history` JSX), and adding full EN/HI keys in `src/i18n/translations.js`.
 
 ---
 
@@ -322,9 +333,9 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ## L. Latest Project State
 
-- **Last Verified Working State:** Enlarged workspace headings across all 4 dashboards, removed default stock food image attachment in `ProviderDashboard.jsx` with a Remove Photo control (`en`/`hi`), and updated `README.md` + `PROJECT_CONTEXT.md`.
-- **Most Recent Completed Task:** Increased workspace title sizes and removed default food photo fallback (setting `image_url: null` when omitted), keeping `FoodImage.jsx` placeholder icon handling intact.
-- **Current Known Issues:** `profiles` SELECT RLS (`id = auth.uid() OR is_admin()`) may block joined provider/NGO/Riding Savior display names in Live Mode; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated tests/linting and live browser/Supabase runtime walkthroughs have not been run in this session.
-- **Current Git State:** Not an initialized Git repository in this directory (`.git` not found by `git status`).
-- **Last Validation Performed:** `npm run build` passed (`vite v7.3.8`, `1706 modules transformed`, `✓ built in 6.29s`, exit code 0) after workspace title enlargement and default food image removal.
-- **Exact Next Recommended Development Task:** Run `npm run dev` locally in VS Code to visually inspect English and Hindi layouts (desktop + mobile) and address the `profiles` public-org projection for Live Mode before deploying to Supabase + Vercel.
+- **Last Verified Working State:** Reconciled dual-role capability system (`Provider` ↔ `Riding Savior`) with EN/HI localization and `main` updates on branch `Kamal_testing`.
+- **Most Recent Completed Task:** Restored capability helpers in `formatters.js`, added `dualRole` EN/HI translations, fixed post-merge issues in `ProtectedRoute.jsx`, `Navbar.jsx`, `LandingPage.jsx`, `ProviderDashboard.jsx`, and `VolunteerDashboard.jsx`, and verified `public.user_capabilities` presence in the connected Supabase schema cache.
+- **Current Known Issues:** `profiles` SELECT RLS (`id = auth.uid() OR is_admin()`) may block joined provider/NGO/Riding Savior display names in Live Mode; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; `20261211_dual_role_capabilities.sql` must be executed in Supabase SQL Editor to ensure `authenticated` grants and updated RLS policies are live; automated Jest/Vitest runner and ESLint are not configured.
+- **Current Git State:** Branch `Kamal_testing` (with reconciled dual-role + localization changes ready for commit).
+- **Last Validation Performed:** `npm.cmd run build` and `verify_dual_role.mjs` (Vite SSR Demo adapter check) verified after final edits.
+- **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261211_dual_role_capabilities.sql` in Supabase SQL Editor, then test Provider ↔ Riding Savior role activation, listing creation, and logout/login persistence in the live browser.

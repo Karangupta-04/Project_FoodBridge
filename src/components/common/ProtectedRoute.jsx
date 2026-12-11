@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { ROLE_META } from '../../utils/formatters';
+import { ROLE_META, hasCapability } from '../../utils/formatters';
 
 export function ProtectedRoute({ allowedRoles = [], children }) {
   const { profile, loading } = useAuth();
@@ -21,7 +21,10 @@ export function ProtectedRoute({ allowedRoles = [], children }) {
     return <Navigate to="/auth" replace />;
   }
 
-  if (allowedRoles.length > 0 && !allowedRoles.includes(profile.role)) {
+  if (
+    allowedRoles.length > 0 &&
+    !allowedRoles.some((role) => hasCapability(profile, role))
+  ) {
     return (
       <Navigate to={ROLE_META[profile.role]?.dashboardPath || '/'} replace />
     );

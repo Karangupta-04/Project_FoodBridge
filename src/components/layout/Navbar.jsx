@@ -16,7 +16,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { ROLE_META } from '../../utils/formatters';
+import { ROLE_META, isDualRoleUser } from '../../utils/formatters';
 import { dataService } from '../../services/dataService';
 
 export function Navbar() {
@@ -29,6 +29,7 @@ export function Navbar() {
 
   const demoPersonas = !isLiveBackend ? dataService.getDemoPersonas() : [];
   const dashboardPath = profile ? ROLE_META[profile.role]?.dashboardPath || '/' : '/auth';
+  const dualRole = isDualRoleUser(profile);
 
   const handleDemoSwitch = async (persona) => {
     await signInAsDemoPersona(persona.id);
@@ -148,19 +149,48 @@ export function Navbar() {
             {t('nav.liveSurplusMap')}
           </NavLink>
 
-          {profile && (
-            <NavLink
-              to={dashboardPath}
-              className={({ isActive }) =>
-                `whitespace-nowrap text-sm font-semibold transition-colors ${
-                  isActive ? 'text-forest-600' : 'text-slate-600 hover:text-charcoal'
-                }`
-              }
-            >
-              {t('nav.roleDashboard', {
-                role: t(`roles.${profile.role}.shortLabel`),
-              })}
-            </NavLink>
+          {profile && dualRole ? (
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-canvas p-1 dark:border-slate-700 dark:bg-[#16221D]">
+              <NavLink
+                to="/dashboard/provider"
+                className={({ isActive }) =>
+                  `whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-forest-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
+                  }`
+                }
+              >
+                {t('roles.provider.shortLabel')}
+              </NavLink>
+              <NavLink
+                to="/dashboard/volunteer"
+                className={({ isActive }) =>
+                  `whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-forest-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
+                  }`
+                }
+              >
+                {t('roles.volunteer.shortLabel')}
+              </NavLink>
+            </div>
+          ) : (
+            profile && (
+              <NavLink
+                to={dashboardPath}
+                className={({ isActive }) =>
+                  `whitespace-nowrap text-sm font-semibold transition-colors ${
+                    isActive ? 'text-forest-600' : 'text-slate-600 hover:text-charcoal'
+                  }`
+                }
+              >
+                {t('nav.roleDashboard', {
+                  role: t(`roles.${profile.role}.shortLabel`),
+                })}
+              </NavLink>
+            )
           )}
 
           {!isLiveBackend && (
@@ -272,16 +302,35 @@ export function Navbar() {
             >
               {t('nav.liveSurplusMap')}
             </Link>
-            {profile && (
-              <Link
-                to={dashboardPath}
-                onClick={() => setMobileOpen(false)}
-                className="rounded-xl bg-forest-50 px-3 py-2 text-sm font-semibold text-forest-700"
-              >
-                {t('nav.roleDashboard', {
-                  role: t(`roles.${profile.role}.shortLabel`),
-                })}
-              </Link>
+            {profile && dualRole ? (
+              <>
+                <Link
+                  to="/dashboard/provider"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-xl bg-forest-50 px-3 py-2 text-sm font-semibold text-forest-700"
+                >
+                  {t('dualRole.myProviderDashboard')}
+                </Link>
+                <Link
+                  to="/dashboard/volunteer"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-xl bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
+                >
+                  {t('dualRole.myVolunteerDashboard')}
+                </Link>
+              </>
+            ) : (
+              profile && (
+                <Link
+                  to={dashboardPath}
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-xl bg-forest-50 px-3 py-2 text-sm font-semibold text-forest-700"
+                >
+                  {t('nav.roleDashboard', {
+                    role: t(`roles.${profile.role}.shortLabel`),
+                  })}
+                </Link>
+              )
             )}
             {profile && (
               <Link

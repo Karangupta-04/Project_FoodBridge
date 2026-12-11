@@ -15,7 +15,7 @@ import {
 import { dataService } from '../services/dataService';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { getUrgencyMeta, ROLE_META } from '../utils/formatters';
+import { getUrgencyMeta, ROLE_META, isDualRoleUser } from '../utils/formatters';
 import { FoodImage } from '../components/common/FoodImage';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
@@ -76,15 +76,34 @@ export function LandingPage() {
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               {profile ? (
-                <Link
-                  to={ROLE_META[profile.role]?.dashboardPath || '/explore'}
-                  className="btn-primary px-5 py-3 text-sm"
-                >
-                  {t('landing.openDashboard', {
-                    role: t(`roles.${profile.role}.shortLabel`),
-                  })}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                isDualRoleUser(profile) ? (
+                  <>
+                    <Link
+                      to="/dashboard/provider"
+                      className="btn-primary px-5 py-3 text-sm"
+                    >
+                      {t('landing.providerDashboardBtn')}
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                    <Link
+                      to="/dashboard/volunteer"
+                      className="btn-secondary px-5 py-3 text-sm"
+                    >
+                      {t('landing.volunteerDashboardBtn')}
+                      <Truck className="h-4 w-4 text-forest-600" />
+                    </Link>
+                  </>
+                ) : (
+                  <Link
+                    to={ROLE_META[profile.role]?.dashboardPath || '/explore'}
+                    className="btn-primary px-5 py-3 text-sm"
+                  >
+                    {t('landing.openDashboard', {
+                      role: t(`roles.${profile.role}.shortLabel`),
+                    })}
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                )
               ) : (
                 <Link to="/auth?mode=signup" className="btn-primary px-5 py-3 text-sm">
                   {t('landing.joinFoodBridge')}

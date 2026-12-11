@@ -3,8 +3,13 @@ import { ShieldCheck, Save, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
-import { ROLE_META } from '../utils/formatters';
+import {
+  ROLE_META,
+  CAPABILITY_META,
+  getProfileCapabilities,
+} from '../utils/formatters';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function ProfilePage() {
@@ -54,13 +59,17 @@ export function ProfilePage() {
     }
   };
 
+  const activeCapabilities = getProfileCapabilities(profile);
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+      <DualRoleWorkspaceBar activeMode="profile" />
+
       <div className="card p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-              {t(`roles.${profile.role}.label`)}
+              {t('profile.primaryRoleLabel')}: {t(`roles.${profile.role}.label`)}
             </p>
             <h1 className="mt-1 text-2xl font-extrabold text-charcoal">
               {profile.organization_name || profile.full_name}
@@ -68,6 +77,21 @@ export function ProfilePage() {
             <p className="mt-1 text-xs text-slate-500">
               {profile.email} &middot; {t('profile.idLabel')}: {profile.registration_number || t('profile.notProvided')}
             </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-slate-500">
+                {t('profile.activeCapabilitiesLabel')}:
+              </span>
+              {activeCapabilities.map((cap) => (
+                <span
+                  key={cap}
+                  className="inline-flex items-center rounded-full border border-forest-200 bg-forest-50 px-2.5 py-0.5 text-[11px] font-bold text-forest-700"
+                >
+                  {t(`roles.${cap}.label`) !== `roles.${cap}.label`
+                    ? t(`roles.${cap}.label`)
+                    : CAPABILITY_META[cap]?.label || ROLE_META[cap]?.label || cap}
+                </span>
+              ))}
+            </div>
           </div>
           <StatusBadge status={profile.verification_status} />
         </div>

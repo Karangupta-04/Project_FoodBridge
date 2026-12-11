@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Plus,
   Package,
@@ -26,6 +27,7 @@ import { StatCard, EmptyState } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { FoodImage } from '../components/common/FoodImage';
 import { VerificationBanner } from '../components/common/VerificationBanner';
+import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 const toLocalDatetimeInput = (isoOrDate) => {
@@ -43,6 +45,7 @@ const defaultExpiryLocal = (hoursAhead = 4) => {
 export function ProviderDashboard() {
   const { profile } = useAuth();
   const { t } = useLanguage();
+  const location = useLocation();
   const [listings, setListings] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -52,6 +55,7 @@ export function ProviderDashboard() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
   const fileInputRef = useRef(null);
@@ -64,16 +68,26 @@ export function ProviderDashboard() {
     quantity_value: 30,
     quantity_unit: 'meals',
     servings_estimate: 30,
+    prepared_at: toLocalDatetimeInput(Date.now()),
     expires_at: defaultExpiryLocal(4),
     pickup_address: profile?.address || '100 Feet Road, Indiranagar, Bengaluru',
     latitude: profile?.latitude || 12.9784,
     longitude: profile?.longitude || 77.6408,
     pickup_instructions: '',
+    availability_status: 'available',
   });
+
+  useEffect(() => {
+    if (location.hash === '#my-listings') {
+      const el = document.getElementById('my-listings');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.hash]);
 
   const loadData = useCallback(async () => {
     if (!profile) return;
     setLoading(true);
+    setActionError('');
     try {
       const [allListings, providerReqs] = await Promise.all([
         dataService.listListings({ includeAll: true }),
@@ -81,6 +95,8 @@ export function ProviderDashboard() {
       ]);
       setListings(allListings.filter((l) => l.provider_id === profile.id));
       setRequests(providerReqs);
+    } catch (err) {
+      setActionError(err.message || 'Could not load your surplus listings and requests.');
     } finally {
       setLoading(false);
     }
@@ -141,11 +157,13 @@ export function ProviderDashboard() {
       quantity_value: 30,
       quantity_unit: 'meals',
       servings_estimate: 30,
+      prepared_at: toLocalDatetimeInput(Date.now()),
       expires_at: defaultExpiryLocal(4),
       pickup_address: profile?.address || '100 Feet Road, Indiranagar, Bengaluru',
       latitude: profile?.latitude || 12.9784,
       longitude: profile?.longitude || 77.6408,
       pickup_instructions: '',
+      availability_status: 'available',
     });
   }, [profile]);
 
@@ -172,11 +190,13 @@ export function ProviderDashboard() {
       quantity_value: item.quantity_value || 10,
       quantity_unit: item.quantity_unit || 'meals',
       servings_estimate: item.servings_estimate || 10,
+      prepared_at: toLocalDatetimeInput(item.prepared_at || item.created_at) || toLocalDatetimeInput(Date.now()),
       expires_at: toLocalDatetimeInput(item.expires_at) || defaultExpiryLocal(4),
       pickup_address: item.pickup_address || profile?.address || '',
       latitude: item.latitude ?? profile?.latitude ?? 12.9784,
       longitude: item.longitude ?? profile?.longitude ?? 77.6408,
       pickup_instructions: item.pickup_instructions || '',
+      availability_status: item.status || 'available',
     });
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -200,6 +220,9 @@ export function ProviderDashboard() {
         quantity_value: Number(form.quantity_value),
         quantity_unit: form.quantity_unit,
         servings_estimate: Number(form.servings_estimate),
+        prepared_at: form.prepared_at
+          ? new Date(form.prepared_at).toISOString()
+          : new Date().toISOString(),
         expires_at: new Date(form.expires_at).toISOString(),
         pickup_address: form.pickup_address.trim(),
         latitude: Number(form.latitude),
@@ -209,7 +232,16 @@ export function ProviderDashboard() {
       };
 
       if (editingListingId) {
-        await dataService.updateListing(editingListingId, payload, profile);
+        const editableStatus = ['available', 'cancelled', 'expired'].includes(
+          form.availability_status
+        )
+          ? { status: form.availability_status }
+          : {};
+        await dataService.updateListing(
+          editingListingId,
+          { ...payload, ...editableStatus },
+          profile
+        );
       } else {
         await dataService.createListing(payload, profile);
       }
@@ -230,26 +262,41 @@ export function ProviderDashboard() {
   };
 
   const handleRespond = async (request, decision) => {
-    await dataService.respondToRequest({
-      request,
-      decision,
-      providerProfile: profile,
-      responseNote:
-        decision === 'approved'
-          ? t('provider.defaultApproveNote')
-          : t('provider.defaultRejectNote'),
-    });
-    await loadData();
+    setActionError('');
+    try {
+      await dataService.respondToRequest({
+        request,
+        decision,
+        providerProfile: profile,
+        responseNote:
+          decision === 'approved'
+            ? t('provider.defaultApproveNote')
+            : t('provider.defaultRejectNote'),
+      });
+      await loadData();
+    } catch (err) {
+      setActionError(err.message || 'Could not update request status.');
+    }
   };
 
-  const handleExpire = async (listingId) => {
-    await dataService.updateListingStatus(listingId, 'expired');
-    await loadData();
+  const handleStatusChange = async (listingId, nextStatus) => {
+    setActionError('');
+    try {
+      await dataService.updateListingStatus(listingId, nextStatus, profile);
+      await loadData();
+    } catch (err) {
+      setActionError(err.message || 'Could not update listing availability.');
+    }
   };
 
   const handleDelete = async (listingId) => {
-    await dataService.deleteListing(listingId);
-    await loadData();
+    setActionError('');
+    try {
+      await dataService.deleteListing(listingId, profile);
+      await loadData();
+    } catch (err) {
+      setActionError(err.message || 'Could not delete food listing.');
+    }
   };
 
   const pendingRequests = requests.filter((r) => r.status === 'pending');
@@ -270,6 +317,14 @@ export function ProviderDashboard() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <VerificationBanner />
+      <DualRoleWorkspaceBar activeMode="provider" />
+
+      {actionError && (
+        <div className="mb-6 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -441,6 +496,19 @@ export function ProviderDashboard() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
+                    {t('provider.preparationTime')}
+                  </label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={form.prepared_at}
+                    onChange={(e) => setForm({ ...form, prepared_at: e.target.value })}
+                    className="input-field"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-charcoal">
                     {t('provider.pickupDeadline')}
                   </label>
                   <input
@@ -451,8 +519,10 @@ export function ProviderDashboard() {
                     className="input-field"
                   />
                 </div>
+              </div>
 
-                <div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className={editingListingId ? '' : 'sm:col-span-2'}>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
                     {t('provider.pickupInstructions')}
                   </label>
@@ -466,6 +536,28 @@ export function ProviderDashboard() {
                     className="input-field"
                   />
                 </div>
+
+                {editingListingId &&
+                  ['available', 'cancelled', 'expired'].includes(
+                    form.availability_status
+                  ) && (
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-charcoal">
+                        {t('provider.foodAvailability')}
+                      </label>
+                      <select
+                        value={form.availability_status}
+                        onChange={(e) =>
+                          setForm({ ...form, availability_status: e.target.value })
+                        }
+                        className="input-field"
+                      >
+                        <option value="available">{t('provider.availabilityAvailable')}</option>
+                        <option value="cancelled">{t('provider.availabilityPaused')}</option>
+                        <option value="expired">{t('provider.availabilityExpired')}</option>
+                      </select>
+                    </div>
+                  )}
               </div>
 
               <div>
@@ -672,11 +764,11 @@ export function ProviderDashboard() {
       </section>
 
       {/* My Listings */}
-      <section className="mt-10">
+      <section id="my-listings" className="mt-10 scroll-mt-24">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-extrabold text-charcoal">{t('provider.myListings')}</h2>
           <div className="flex flex-wrap gap-1.5">
-            {['all', 'available', 'requested', 'reserved', 'in_transit', 'completed'].map(
+            {['all', 'available', 'requested', 'reserved', 'in_transit', 'completed', 'cancelled'].map(
               (st) => (
                 <button
                   key={st}
@@ -744,7 +836,7 @@ export function ProviderDashboard() {
                     </div>
 
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
                         {['available', 'requested'].includes(item.status) ? (
                           <>
                             <button
@@ -755,13 +847,42 @@ export function ProviderDashboard() {
                               <Pencil className="h-3.5 w-3.5" />
                               {t('common.edit')}
                             </button>
+                            {item.status === 'available' && (
+                              <button
+                                type="button"
+                                onClick={() => handleStatusChange(item.id, 'cancelled')}
+                                className="text-xs font-semibold text-slate-500 hover:text-charcoal"
+                              >
+                                {t('provider.pauseListing')}
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => handleExpire(item.id)}
+                              onClick={() => handleStatusChange(item.id, 'expired')}
                               className="text-xs font-semibold text-slate-500 hover:text-charcoal"
                             >
                               {t('provider.markExpired')}
                             </button>
+                          </>
+                        ) : ['cancelled', 'expired'].includes(item.status) ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => startEditListing(item)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:text-forest-800"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              {t('common.edit')}
+                            </button>
+                            {new Date(item.expires_at).getTime() > Date.now() && (
+                              <button
+                                type="button"
+                                onClick={() => handleStatusChange(item.id, 'available')}
+                                className="text-xs font-semibold text-forest-700 hover:text-forest-800"
+                              >
+                                {t('provider.markAvailable')}
+                              </button>
+                            )}
                           </>
                         ) : (
                           <span className="text-[11px] text-slate-400">
@@ -770,7 +891,7 @@ export function ProviderDashboard() {
                         )}
                       </div>
 
-                      {['available', 'expired'].includes(item.status) && (
+                      {['available', 'expired', 'cancelled'].includes(item.status) && (
                         <button
                           type="button"
                           onClick={() => handleDelete(item.id)}

@@ -24,6 +24,7 @@ import {
   calculateDistanceKm,
   formatDateTime,
   isValidCoordinates,
+  hasCapability,
 } from '../utils/formatters';
 import { FoodImage } from '../components/common/FoodImage';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -135,7 +136,7 @@ export function ExplorePage() {
       navigate('/auth');
       return;
     }
-    if (profile.role !== 'ngo') {
+    if (!hasCapability(profile, 'ngo')) {
       setToast({
         type: 'info',
         message: t('explore.ngoOnlyToast'),

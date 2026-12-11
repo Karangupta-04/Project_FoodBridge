@@ -6,10 +6,98 @@ import {
   DEMO_DELIVERIES,
   DEMO_LOGS,
 } from '../data/demoSeed';
-import { compressImageToDataUrl, isValidCoordinates } from '../utils/formatters';
+import {
+  compressImageToDataUrl,
+  isValidCoordinates,
+  getProfileCapabilities,
+  hasCapability,
+} from '../utils/formatters';
 
 const DEMO_STORAGE_KEY = 'foodbridge_demo_v1';
 const DEMO_SESSION_KEY = 'foodbridge_demo_user_id';
+
+function normalizeDemoProfile(profile) {
+  if (!profile) return null;
+  return {
+    ...profile,
+    capabilities: getProfileCapabilities(profile),
+  };
+}
+
+function isMissingCapabilitiesTableError(err) {
+  if (!err) return false;
+  if (['42P01', 'PGRST205'].includes(err.code)) return true;
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    msg.includes('user_capabilities') &&
+    (msg.includes('schema cache') ||
+      msg.includes('does not exist') ||
+      msg.includes('not found'))
+  );
+}
+
+function formatCapabilityError(err) {
+  if (isMissingCapabilitiesTableError(err)) {
+    return new Error(
+      "Database migration required: table 'public.user_capabilities' was not found in the Supabase schema cache. Run supabase/migrations/20261211_dual_role_capabilities.sql in the Supabase SQL Editor (including NOTIFY pgrst, 'reload schema') and try again."
+    );
+  }
+  const msg = String(err?.message || '').toLowerCase();
+  if (
+    err?.code === '42501' ||
+    msg.includes('row-level security') ||
+    msg.includes('permission denied')
+  ) {
+    return new Error(
+      'Permission denied while activating this capability. Confirm your account is active and user_capabilities RLS policies are applied.'
+    );
+  }
+  if (
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('network request failed')
+  ) {
+    return new Error(
+      'Network error communicating with Supabase. Please check your connection and try again.'
+    );
+  }
+  return err instanceof Error ? err : new Error('Could not update capabilities.');
+}
+
+async function fetchSupabaseProfileWithCapabilities(userId) {
+  const { data: profile, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', userId)
+    .single();
+  if (error) throw error;
+
+  const { data: capRows, error: capError } = await supabase
+    .from('user_capabilities')
+    .select('capability')
+    .eq('user_id', userId);
+
+  if (capError) {
+    if (isMissingCapabilitiesTableError(capError)) {
+      return {
+        ...profile,
+        capabilities: [profile.role],
+        capabilitySchemaMissing: true,
+      };
+    }
+    throw formatCapabilityError(capError);
+  }
+
+  const caps = new Set([profile.role]);
+  for (const row of capRows || []) {
+    if (row.capability) caps.add(row.capability);
+  }
+  return {
+    ...profile,
+    capabilities: Array.from(caps),
+    capabilitySchemaMissing: false,
+  };
+}
 
 function uid(prefix = 'id') {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -99,14 +187,16 @@ export const dataService = {
 
   getDemoPersonas() {
     const db = loadDemoDb();
-    return db.profiles.filter((p) =>
-      [
-        'demo-provider-1',
-        'demo-ngo-1',
-        'demo-volunteer-1',
-        'demo-admin-1',
-      ].includes(p.id)
-    );
+    return db.profiles
+      .filter((p) =>
+        [
+          'demo-provider-1',
+          'demo-ngo-1',
+          'demo-volunteer-1',
+          'demo-admin-1',
+        ].includes(p.id)
+      )
+      .map(normalizeDemoProfile);
   },
 
   // ---------------------------------------------------------------------------
@@ -118,23 +208,16 @@ export const dataService = {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) return null;
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single();
-      if (error) throw error;
-      return data;
+      return fetchSupabaseProfileWithCapabilities(user.id);
     }
 
     const demoId = localStorage.getItem(DEMO_SESSION_KEY);
     if (!demoId) return null;
     const db = loadDemoDb();
-    return db.profiles.find((p) => p.id === demoId) || null;
+    return normalizeDemoProfile(db.profiles.find((p) => p.id === demoId) || null);
   },
 
-  
-    async signIn({ email, password }, captchaToken) {
+  async signIn({ email, password }, captchaToken) {
     if (isSupabaseConfigured) {
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
@@ -142,33 +225,24 @@ export const dataService = {
         options: { captchaToken },
       });
 
-    if (error) throw error;
+      if (error) throw error;
+      return fetchSupabaseProfileWithCapabilities(data.user.id);
+    }
 
-    const { data: profile, error: profError } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', data.user.id)
-      .single();
-
-    if (profError) throw profError;
-    return profile;
-  }
-
-  const db = loadDemoDb();
-  const match = db.profiles.find(
-    (p) => p.email.toLowerCase() === email.trim().toLowerCase()
-  );
-
-  if (!match) {
-    throw new Error(
-      'Demo account not found. Use one of the quick demo personas or create a new account.'
+    const db = loadDemoDb();
+    const match = db.profiles.find(
+      (p) => p.email.toLowerCase() === email.trim().toLowerCase()
     );
-  }
 
-  localStorage.setItem(DEMO_SESSION_KEY, match.id);
-  return match;
-},
+    if (!match) {
+      throw new Error(
+        'Demo account not found. Use one of the quick demo personas or create a new account.'
+      );
+    }
 
+    localStorage.setItem(DEMO_SESSION_KEY, match.id);
+    return normalizeDemoProfile(match);
+  },
 
   async signInAsDemoPersona(profileId) {
     if (isSupabaseConfigured) {
@@ -178,7 +252,7 @@ export const dataService = {
     const profile = db.profiles.find((p) => p.id === profileId);
     if (!profile) throw new Error('Demo persona not found.');
     localStorage.setItem(DEMO_SESSION_KEY, profile.id);
-    return profile;
+    return normalizeDemoProfile(profile);
   },
 
     async signUp(payload, captchaToken) {
@@ -222,11 +296,7 @@ export const dataService = {
       if (!data.session) {
         return { needsEmailConfirmation: true, profile: null };
       }
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', data.user.id)
-        .single();
+      const profile = await fetchSupabaseProfileWithCapabilities(data.user.id);
       return { needsEmailConfirmation: false, profile };
     }
 
@@ -242,6 +312,7 @@ export const dataService = {
       organization_name: organization_name || full_name,
       registration_number: normalizedRegistrationNumber,
       role: safeRole,
+      capabilities: [safeRole],
       verification_status: safeRole === 'volunteer' ? 'verified' : 'pending',
       phone: phone || '',
       address: address || 'Indiranagar, Bengaluru',
@@ -262,7 +333,7 @@ export const dataService = {
     });
     saveDemoDb(db);
     localStorage.setItem(DEMO_SESSION_KEY, newProfile.id);
-    return { needsEmailConfirmation: false, profile: newProfile };
+    return { needsEmailConfirmation: false, profile: normalizeDemoProfile(newProfile) };
   },
 
   async signOut() {
@@ -285,21 +356,85 @@ export const dataService = {
     }
 
     if (isSupabaseConfigured) {
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('profiles')
         .update(cleanUpdates)
-        .eq('id', profileId)
-        .select()
-        .single();
+        .eq('id', profileId);
       if (error) throw error;
-      return data;
+      return fetchSupabaseProfileWithCapabilities(profileId);
     }
     const db = loadDemoDb();
     const idx = db.profiles.findIndex((p) => p.id === profileId);
     if (idx === -1) throw new Error('Profile not found.');
     db.profiles[idx] = { ...db.profiles[idx], ...cleanUpdates };
     saveDemoDb(db);
-    return db.profiles[idx];
+    return normalizeDemoProfile(db.profiles[idx]);
+  },
+
+  async activateCapability(actorProfile, targetCapability) {
+    if (!actorProfile?.id) {
+      throw new Error('You must be signed in to activate a capability.');
+    }
+    if (!['provider', 'volunteer'].includes(actorProfile.role)) {
+      throw new Error('Dual-role switching is only available for Food Providers and Riding Volunteers.');
+    }
+    if (!['provider', 'volunteer'].includes(targetCapability)) {
+      throw new Error('Invalid capability requested.');
+    }
+    if (actorProfile.verification_status === 'rejected') {
+      throw new Error('Rejected accounts cannot activate additional capabilities.');
+    }
+    if (hasCapability(actorProfile, targetCapability)) {
+      return normalizeDemoProfile(actorProfile);
+    }
+
+    const label = targetCapability === 'provider' ? 'Food Provider' : 'Riding Volunteer';
+
+    if (isSupabaseConfigured) {
+      try {
+        const { error: capError } = await supabase
+          .from('user_capabilities')
+          .insert({ user_id: actorProfile.id, capability: targetCapability });
+
+        if (capError && capError.code !== '23505') {
+          throw formatCapabilityError(capError);
+        }
+
+        await supabase.from('activity_logs').insert({
+          actor_id: actorProfile.id,
+          action: 'capability_activated',
+          entity_type: 'profile',
+          entity_id: actorProfile.id,
+          summary: `${actorProfile.organization_name || actorProfile.full_name} activated ${label} capability.`,
+        });
+
+        return await fetchSupabaseProfileWithCapabilities(actorProfile.id);
+      } catch (err) {
+        throw formatCapabilityError(err);
+      }
+    }
+
+    const db = loadDemoDb();
+    const idx = db.profiles.findIndex((p) => p.id === actorProfile.id);
+    if (idx === -1) throw new Error('Profile not found.');
+    const nextCaps = Array.from(
+      new Set([...getProfileCapabilities(db.profiles[idx]), targetCapability])
+    );
+    db.profiles[idx] = {
+      ...db.profiles[idx],
+      capabilities: nextCaps,
+    };
+    db.logs.unshift({
+      id: uid('log'),
+      actor_id: actorProfile.id,
+      action: 'capability_activated',
+      entity_type: 'profile',
+      entity_id: actorProfile.id,
+      summary: `${actorProfile.organization_name || actorProfile.full_name} activated ${label} capability.`,
+      created_at: new Date().toISOString(),
+    });
+    saveDemoDb(db);
+    return normalizeDemoProfile(db.profiles[idx]);
   },
 
   // ---------------------------------------------------------------------------
@@ -345,15 +480,34 @@ export const dataService = {
   },
 
   async createListing(payload, actorProfile) {
+    if (!hasCapability(actorProfile, 'provider')) {
+      throw new Error('Activate Food Provider mode before publishing surplus food listings.');
+    }
     if (actorProfile?.verification_status !== 'verified') {
-      throw new Error('Only verified providers can publish surplus food listings.');
+      throw new Error('Only verified accounts can publish surplus food listings.');
     }
     if (!isValidCoordinates(payload.latitude, payload.longitude)) {
       throw new Error('Please select a valid pickup location on the map.');
     }
+    if (!(Number(payload.quantity_value) > 0) || !(Number(payload.servings_estimate) > 0)) {
+      throw new Error('Quantity and servings estimate must be greater than zero.');
+    }
+    const expiresMs = new Date(payload.expires_at).getTime();
+    if (!payload.expires_at || Number.isNaN(expiresMs)) {
+      throw new Error('Please provide a valid expiry / safe pickup deadline.');
+    }
+    if (payload.prepared_at) {
+      const preparedMs = new Date(payload.prepared_at).getTime();
+      if (Number.isNaN(preparedMs) || expiresMs <= preparedMs) {
+        throw new Error('Expiry time must be later than preparation time.');
+      }
+    }
 
     const cleanPayload = {
       ...payload,
+      quantity_value: Number(payload.quantity_value),
+      servings_estimate: Number(payload.servings_estimate),
+      prepared_at: payload.prepared_at || new Date().toISOString(),
       latitude: Number(payload.latitude),
       longitude: Number(payload.longitude),
     };
@@ -411,12 +565,23 @@ export const dataService = {
       cleanUpdates.latitude = Number(cleanUpdates.latitude);
       cleanUpdates.longitude = Number(cleanUpdates.longitude);
     }
+    if ('expires_at' in cleanUpdates && 'prepared_at' in cleanUpdates && cleanUpdates.prepared_at) {
+      const prepMs = new Date(cleanUpdates.prepared_at).getTime();
+      const expMs = new Date(cleanUpdates.expires_at).getTime();
+      if (!Number.isNaN(prepMs) && !Number.isNaN(expMs) && expMs <= prepMs) {
+        throw new Error('Expiry time must be later than preparation time.');
+      }
+    }
 
     if (isSupabaseConfigured) {
-      const { data, error } = await supabase
+      let query = supabase
         .from('food_listings')
         .update(cleanUpdates)
-        .eq('id', listingId)
+        .eq('id', listingId);
+      if (actorProfile?.id && actorProfile.role !== 'admin') {
+        query = query.eq('provider_id', actorProfile.id);
+      }
+      const { data, error } = await query
         .select('*, provider:profiles!provider_id(*)')
         .single();
       if (error) throw error;
@@ -435,6 +600,13 @@ export const dataService = {
     const db = loadDemoDb();
     const idx = db.listings.findIndex((l) => l.id === listingId);
     if (idx === -1) throw new Error('Listing not found.');
+    if (
+      actorProfile?.id &&
+      actorProfile.role !== 'admin' &&
+      db.listings[idx].provider_id !== actorProfile.id
+    ) {
+      throw new Error('You can only modify your own food listings.');
+    }
     db.listings[idx] = {
       ...db.listings[idx],
       ...cleanUpdates,
@@ -455,14 +627,16 @@ export const dataService = {
     return enrichListing(db.listings[idx], db.profiles);
   },
 
-  async updateListingStatus(listingId, status) {
+  async updateListingStatus(listingId, status, actorProfile = null) {
     if (isSupabaseConfigured) {
-      const { data, error } = await supabase
+      let query = supabase
         .from('food_listings')
         .update({ status })
-        .eq('id', listingId)
-        .select()
-        .single();
+        .eq('id', listingId);
+      if (actorProfile?.id && actorProfile.role !== 'admin') {
+        query = query.eq('provider_id', actorProfile.id);
+      }
+      const { data, error } = await query.select().single();
       if (error) throw error;
       return data;
     }
@@ -470,18 +644,38 @@ export const dataService = {
     const db = loadDemoDb();
     const idx = db.listings.findIndex((l) => l.id === listingId);
     if (idx === -1) throw new Error('Listing not found.');
+    if (
+      actorProfile?.id &&
+      actorProfile.role !== 'admin' &&
+      db.listings[idx].provider_id !== actorProfile.id
+    ) {
+      throw new Error('You can only update your own food listings.');
+    }
     db.listings[idx] = { ...db.listings[idx], status };
     saveDemoDb(db);
     return db.listings[idx];
   },
 
-  async deleteListing(listingId) {
+  async deleteListing(listingId, actorProfile = null) {
     if (isSupabaseConfigured) {
-      const { error } = await supabase.from('food_listings').delete().eq('id', listingId);
+      let query = supabase.from('food_listings').delete().eq('id', listingId);
+      if (actorProfile?.id && actorProfile.role !== 'admin') {
+        query = query.eq('provider_id', actorProfile.id);
+      }
+      const { error } = await query;
       if (error) throw error;
       return;
     }
     const db = loadDemoDb();
+    const existing = db.listings.find((l) => l.id === listingId);
+    if (!existing) throw new Error('Listing not found.');
+    if (
+      actorProfile?.id &&
+      actorProfile.role !== 'admin' &&
+      existing.provider_id !== actorProfile.id
+    ) {
+      throw new Error('You can only delete your own food listings.');
+    }
     db.listings = db.listings.filter((l) => l.id !== listingId);
     db.requests = db.requests.filter((r) => r.listing_id !== listingId);
     db.deliveries = db.deliveries.filter((d) => d.listing_id !== listingId);
@@ -593,6 +787,12 @@ export const dataService = {
   },
 
   async respondToRequest({ request, decision, providerProfile, responseNote }) {
+    if (!hasCapability(providerProfile, 'provider')) {
+      throw new Error('Activate Food Provider mode to manage incoming food requests.');
+    }
+    if (request.listing?.provider_id && request.listing.provider_id !== providerProfile.id) {
+      throw new Error('You can only respond to requests for your own food listings.');
+    }
     const approved = decision === 'approved';
 
     if (isSupabaseConfigured) {
@@ -781,8 +981,30 @@ export const dataService = {
   },
 
   async claimDelivery(taskId, volunteerProfile) {
+    if (!hasCapability(volunteerProfile, 'volunteer')) {
+      throw new Error('Activate Riding Volunteer mode to accept delivery assignments.');
+    }
+    if (volunteerProfile?.verification_status !== 'verified') {
+      throw new Error('Your account must be verified before accepting delivery assignments.');
+    }
+
     const now = new Date().toISOString();
     if (isSupabaseConfigured) {
+      const { data: existing, error: fetchErr } = await supabase
+        .from('delivery_tasks')
+        .select('id, provider_id, volunteer_id, status')
+        .eq('id', taskId)
+        .single();
+      if (fetchErr || !existing) {
+        throw new Error('Delivery task not found.');
+      }
+      if (existing.provider_id === volunteerProfile.id) {
+        throw new Error('You cannot accept a delivery assignment for your own food listing.');
+      }
+      if (existing.volunteer_id || existing.status !== 'awaiting_volunteer') {
+        throw new Error('This pickup has already been claimed by another volunteer.');
+      }
+
       const { data, error } = await supabase
         .from('delivery_tasks')
         .update({
@@ -792,6 +1014,7 @@ export const dataService = {
         })
         .eq('id', taskId)
         .is('volunteer_id', null)
+        .neq('provider_id', volunteerProfile.id)
         .select()
         .single();
       if (error) throw error;
@@ -808,6 +1031,9 @@ export const dataService = {
     const db = loadDemoDb();
     const idx = db.deliveries.findIndex((d) => d.id === taskId);
     if (idx === -1) throw new Error('Delivery task not found.');
+    if (db.deliveries[idx].provider_id === volunteerProfile.id) {
+      throw new Error('You cannot accept a delivery assignment for your own food listing.');
+    }
     if (db.deliveries[idx].volunteer_id) {
       throw new Error('This pickup has already been claimed by another Riding Savior.');
     }
@@ -831,6 +1057,15 @@ export const dataService = {
   },
 
   async advanceDelivery(task, nextStatus, volunteerProfile, deliveryNotes = '') {
+    if (!hasCapability(volunteerProfile, 'volunteer')) {
+      throw new Error('Activate Riding Volunteer mode to update delivery assignments.');
+    }
+    if (task.provider_id === volunteerProfile.id) {
+      throw new Error('You cannot deliver your own food listing.');
+    }
+    if (task.volunteer_id && task.volunteer_id !== volunteerProfile.id) {
+      throw new Error('Only the assigned volunteer can update this delivery.');
+    }
     const now = new Date().toISOString();
 
     if (isSupabaseConfigured) {
@@ -918,12 +1153,27 @@ export const dataService = {
         .select('*')
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return data || [];
+      const users = data || [];
+      const { data: capRows, error: capError } = await supabase
+        .from('user_capabilities')
+        .select('user_id, capability');
+      if (capError && !isMissingCapabilitiesTableError(capError)) {
+        throw formatCapabilityError(capError);
+      }
+      const capMap = new Map();
+      for (const row of capRows || []) {
+        if (!capMap.has(row.user_id)) capMap.set(row.user_id, new Set());
+        capMap.get(row.user_id).add(row.capability);
+      }
+      return users.map((u) => {
+        const set = new Set([u.role, ...(capMap.get(u.id) || [])]);
+        return { ...u, capabilities: Array.from(set) };
+      });
     }
     const db = loadDemoDb();
-    return [...db.profiles].sort(
-      (a, b) => new Date(b.created_at) - new Date(a.created_at)
-    );
+    return [...db.profiles]
+      .map(normalizeDemoProfile)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   },
 
   async verifyUser(userId, verification_status, adminProfile) {
@@ -942,7 +1192,7 @@ export const dataService = {
         entity_id: userId,
         summary: `Admin marked ${data.organization_name || data.full_name} as ${verification_status}.`,
       });
-      return data;
+      return fetchSupabaseProfileWithCapabilities(userId);
     }
 
     const db = loadDemoDb();
@@ -959,7 +1209,7 @@ export const dataService = {
       created_at: new Date().toISOString(),
     });
     saveDemoDb(db);
-    return db.profiles[idx];
+    return normalizeDemoProfile(db.profiles[idx]);
   },
 
   async listActivityLogs() {
@@ -999,7 +1249,7 @@ export const dataService = {
       (u) => u.role === 'ngo' && u.verification_status === 'verified'
     ).length;
     const verifiedProviders = users.filter(
-      (u) => u.role === 'provider' && u.verification_status === 'verified'
+      (u) => hasCapability(u, 'provider') && u.verification_status === 'verified'
     ).length;
     const co2PreventedKg = Math.round(totalMealsRescued * 1.15);
 
