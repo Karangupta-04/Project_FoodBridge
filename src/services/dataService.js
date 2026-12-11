@@ -36,10 +36,95 @@ function isMissingCapabilitiesTableError(err) {
   );
 }
 
+function isMissingRpcError(err, fnName = '') {
+  if (!err) return false;
+  if (['PGRST202', '42883'].includes(err.code)) return true;
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    (fnName ? msg.includes(fnName.toLowerCase()) : true) &&
+    (msg.includes('could not find the function') || msg.includes('does not exist'))
+  );
+}
+
+function formatListingPermissionError(err) {
+  if (!err) return new Error('Food listing operation failed.');
+  const msg = String(err.message || '').toLowerCase();
+  if (err.code === '42501' || msg.includes('permission denied for table food_listings')) {
+    if (msg.includes('permission denied for table food_listings')) {
+      return new Error(
+        'permission denied for table food_listings — Run supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql in the Supabase SQL Editor to grant table privileges and update RLS policies.'
+      );
+    }
+    if (msg.includes('row-level security')) {
+      return new Error(
+        'Permission denied by database security policy: only admin-verified Food Providers can create or modify their own food listings.'
+      );
+    }
+  }
+  return err instanceof Error ? err : new Error(err.message || 'Food listing operation failed.');
+}
+
+async function getAuthenticatedSessionUser() {
+  const {
+    data: { session },
+    error: sessionError,
+  } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (session?.user) return session.user;
+
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!user) {
+    throw new Error('Your session has expired. Please sign in again.');
+  }
+  return user;
+}
+
+async function enrichSupabaseListingsWithProviders(rows = []) {
+  if (!rows.length) return rows;
+  const providerIds = Array.from(
+    new Set(rows.map((r) => r.provider_id).filter(Boolean))
+  );
+  if (!providerIds.length) return rows;
+
+  const { data: summaries, error } = await supabase.rpc('get_public_org_summaries', {
+    org_ids: providerIds,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error, 'get_public_org_summaries')) {
+      return rows;
+    }
+    return rows;
+  }
+
+  const map = new Map((summaries || []).map((s) => [s.id, s]));
+  return rows.map((row) => ({
+    ...row,
+    provider: map.get(row.provider_id) || row.provider || null,
+  }));
+}
+
+async function enrichSupabaseParticipantMaps(ids = []) {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+  if (!uniqueIds.length) return new Map();
+
+  const { data, error } = await supabase.rpc('get_participant_profiles', {
+    target_ids: uniqueIds,
+  });
+  if (error) {
+    return new Map();
+  }
+  return new Map((data || []).map((p) => [p.id, p]));
+}
+
 function formatCapabilityError(err) {
   if (isMissingCapabilitiesTableError(err)) {
     return new Error(
-      "Database migration required: table 'public.user_capabilities' was not found in the Supabase schema cache. Run supabase/migrations/20261211_dual_role_capabilities.sql in the Supabase SQL Editor (including NOTIFY pgrst, 'reload schema') and try again."
+      "Database migration required: table 'public.user_capabilities' was not found in the Supabase schema cache. Run supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql in the Supabase SQL Editor (including NOTIFY pgrst, 'reload schema') and try again."
     );
   }
   const msg = String(err?.message || '').toLowerCase();
@@ -205,9 +290,14 @@ export const dataService = {
   async getCurrentProfile() {
     if (isSupabaseConfigured) {
       const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.user) return null;
+      const {
         data: { user },
+        error,
       } = await supabase.auth.getUser();
-      if (!user) return null;
+      if (error || !user) return null;
       return fetchSupabaseProfileWithCapabilities(user.id);
     }
 
@@ -356,12 +446,16 @@ export const dataService = {
     }
 
     if (isSupabaseConfigured) {
+      const sessionUser = await getAuthenticatedSessionUser();
+      if (sessionUser.id !== profileId) {
+        throw new Error('You can only update your own profile.');
+      }
       const { error } = await supabase
         .from('profiles')
         .update(cleanUpdates)
-        .eq('id', profileId);
+        .eq('id', sessionUser.id);
       if (error) throw error;
-      return fetchSupabaseProfileWithCapabilities(profileId);
+      return fetchSupabaseProfileWithCapabilities(sessionUser.id);
     }
     const db = loadDemoDb();
     const idx = db.profiles.findIndex((p) => p.id === profileId);
@@ -388,27 +482,38 @@ export const dataService = {
       return normalizeDemoProfile(actorProfile);
     }
 
-    const label = targetCapability === 'provider' ? 'Food Provider' : 'Riding Volunteer';
+    const label = targetCapability === 'provider' ? 'Food Provider' : 'Riding Savior';
 
     if (isSupabaseConfigured) {
       try {
-        const { error: capError } = await supabase
-          .from('user_capabilities')
-          .insert({ user_id: actorProfile.id, capability: targetCapability });
-
-        if (capError && capError.code !== '23505') {
-          throw formatCapabilityError(capError);
-        }
-
-        await supabase.from('activity_logs').insert({
-          actor_id: actorProfile.id,
-          action: 'capability_activated',
-          entity_type: 'profile',
-          entity_id: actorProfile.id,
-          summary: `${actorProfile.organization_name || actorProfile.full_name} activated ${label} capability.`,
+        const sessionUser = await getAuthenticatedSessionUser();
+        const { error: rpcError } = await supabase.rpc('activate_user_capability', {
+          target_capability: targetCapability,
         });
 
-        return await fetchSupabaseProfileWithCapabilities(actorProfile.id);
+        if (rpcError) {
+          if (!isMissingRpcError(rpcError, 'activate_user_capability')) {
+            throw formatCapabilityError(rpcError);
+          }
+
+          const { error: capError } = await supabase
+            .from('user_capabilities')
+            .insert({ user_id: sessionUser.id, capability: targetCapability });
+
+          if (capError && capError.code !== '23505') {
+            throw formatCapabilityError(capError);
+          }
+
+          await supabase.from('activity_logs').insert({
+            actor_id: sessionUser.id,
+            action: 'capability_activated',
+            entity_type: 'profile',
+            entity_id: sessionUser.id,
+            summary: `${actorProfile.organization_name || actorProfile.full_name} activated ${label} capability.`,
+          });
+        }
+
+        return await fetchSupabaseProfileWithCapabilities(sessionUser.id);
       } catch (err) {
         throw formatCapabilityError(err);
       }
@@ -417,12 +522,21 @@ export const dataService = {
     const db = loadDemoDb();
     const idx = db.profiles.findIndex((p) => p.id === actorProfile.id);
     if (idx === -1) throw new Error('Profile not found.');
+    const existingProfile = db.profiles[idx];
     const nextCaps = Array.from(
-      new Set([...getProfileCapabilities(db.profiles[idx]), targetCapability])
+      new Set([...getProfileCapabilities(existingProfile), targetCapability])
     );
+    const requiresProviderApproval =
+      existingProfile.role === 'volunteer' &&
+      targetCapability === 'provider' &&
+      !hasCapability(existingProfile, 'provider');
+
     db.profiles[idx] = {
-      ...db.profiles[idx],
+      ...existingProfile,
       capabilities: nextCaps,
+      ...(requiresProviderApproval
+        ? { verification_status: 'pending', rejection_reason: null }
+        : {}),
     };
     db.logs.unshift({
       id: uid('log'),
@@ -430,7 +544,9 @@ export const dataService = {
       action: 'capability_activated',
       entity_type: 'profile',
       entity_id: actorProfile.id,
-      summary: `${actorProfile.organization_name || actorProfile.full_name} activated ${label} capability.`,
+      summary: `${actorProfile.organization_name || actorProfile.full_name} activated ${label} capability.${
+        requiresProviderApproval ? ' Pending admin verification.' : ''
+      }`,
       created_at: new Date().toISOString(),
     });
     saveDemoDb(db);
@@ -461,14 +577,14 @@ export const dataService = {
     if (isSupabaseConfigured) {
       let query = supabase
         .from('food_listings')
-        .select('*, provider:profiles!provider_id(*)')
+        .select('*')
         .order('created_at', { ascending: false });
       if (!includeAll) {
         query = query.in('status', ['available', 'requested']);
       }
       const { data, error } = await query;
-      if (error) throw error;
-      return data || [];
+      if (error) throw formatListingPermissionError(error);
+      return enrichSupabaseListingsWithProviders(data || []);
     }
 
     const db = loadDemoDb();
@@ -513,24 +629,25 @@ export const dataService = {
     };
 
     if (isSupabaseConfigured) {
+      const sessionUser = await getAuthenticatedSessionUser();
       const { data, error } = await supabase
         .from('food_listings')
         .insert({
           ...cleanPayload,
-          provider_id: actorProfile.id,
+          provider_id: sessionUser.id,
           status: 'available',
         })
-        .select('*, provider:profiles!provider_id(*)')
+        .select('*')
         .single();
-      if (error) throw error;
+      if (error) throw formatListingPermissionError(error);
       await supabase.from('activity_logs').insert({
-        actor_id: actorProfile.id,
+        actor_id: sessionUser.id,
         action: 'listing_created',
         entity_type: 'food_listing',
         entity_id: data.id,
         summary: `${actorProfile.organization_name || actorProfile.full_name} listed ${cleanPayload.servings_estimate} meals (${cleanPayload.title}).`,
       });
-      return data;
+      return { ...data, provider: actorProfile };
     }
 
     const db = loadDemoDb();
@@ -557,7 +674,17 @@ export const dataService = {
   },
 
   async updateListing(listingId, updates, actorProfile) {
+    if (
+      actorProfile?.role !== 'admin' &&
+      (!hasCapability(actorProfile, 'provider') ||
+        actorProfile?.verification_status !== 'verified')
+    ) {
+      throw new Error('Only verified Food Providers can edit surplus food listings.');
+    }
+
     const cleanUpdates = { ...updates };
+    delete cleanUpdates.provider_id;
+
     if ('latitude' in cleanUpdates || 'longitude' in cleanUpdates) {
       if (!isValidCoordinates(cleanUpdates.latitude, cleanUpdates.longitude)) {
         throw new Error('Please select a valid pickup location on the map.');
@@ -574,27 +701,28 @@ export const dataService = {
     }
 
     if (isSupabaseConfigured) {
+      const sessionUser = await getAuthenticatedSessionUser();
       let query = supabase
         .from('food_listings')
         .update(cleanUpdates)
         .eq('id', listingId);
-      if (actorProfile?.id && actorProfile.role !== 'admin') {
-        query = query.eq('provider_id', actorProfile.id);
+      if (actorProfile?.role !== 'admin') {
+        query = query.eq('provider_id', sessionUser.id);
       }
-      const { data, error } = await query
-        .select('*, provider:profiles!provider_id(*)')
-        .single();
-      if (error) throw error;
-      if (actorProfile?.id) {
-        await supabase.from('activity_logs').insert({
-          actor_id: actorProfile.id,
-          action: 'listing_updated',
-          entity_type: 'food_listing',
-          entity_id: listingId,
-          summary: `${actorProfile.organization_name || actorProfile.full_name} updated listing "${data.title}".`,
-        });
+      const { data, error } = await query.select('*').maybeSingle();
+      if (error) throw formatListingPermissionError(error);
+      if (!data) {
+        throw new Error('You can only modify your own food listings.');
       }
-      return data;
+      await supabase.from('activity_logs').insert({
+        actor_id: sessionUser.id,
+        action: 'listing_updated',
+        entity_type: 'food_listing',
+        entity_id: listingId,
+        summary: `${actorProfile?.organization_name || actorProfile?.full_name || 'Provider'} updated listing "${data.title}".`,
+      });
+      const enriched = await enrichSupabaseListingsWithProviders([data]);
+      return enriched[0];
     }
 
     const db = loadDemoDb();
@@ -628,16 +756,27 @@ export const dataService = {
   },
 
   async updateListingStatus(listingId, status, actorProfile = null) {
+    if (
+      actorProfile?.role !== 'admin' &&
+      actorProfile?.verification_status !== 'verified'
+    ) {
+      throw new Error('Only verified Food Providers can update listing availability.');
+    }
+
     if (isSupabaseConfigured) {
+      const sessionUser = await getAuthenticatedSessionUser();
       let query = supabase
         .from('food_listings')
         .update({ status })
         .eq('id', listingId);
-      if (actorProfile?.id && actorProfile.role !== 'admin') {
-        query = query.eq('provider_id', actorProfile.id);
+      if (actorProfile?.role !== 'admin') {
+        query = query.eq('provider_id', sessionUser.id);
       }
-      const { data, error } = await query.select().single();
-      if (error) throw error;
+      const { data, error } = await query.select('*').maybeSingle();
+      if (error) throw formatListingPermissionError(error);
+      if (!data) {
+        throw new Error('You can only update your own food listings.');
+      }
       return data;
     }
 
@@ -658,12 +797,16 @@ export const dataService = {
 
   async deleteListing(listingId, actorProfile = null) {
     if (isSupabaseConfigured) {
+      const sessionUser = await getAuthenticatedSessionUser();
       let query = supabase.from('food_listings').delete().eq('id', listingId);
-      if (actorProfile?.id && actorProfile.role !== 'admin') {
-        query = query.eq('provider_id', actorProfile.id);
+      if (actorProfile?.role !== 'admin') {
+        query = query.eq('provider_id', sessionUser.id);
       }
-      const { error } = await query;
-      if (error) throw error;
+      const { data, error } = await query.select('id');
+      if (error) throw formatListingPermissionError(error);
+      if (!data || data.length === 0) {
+        throw new Error('You can only delete your own food listings.');
+      }
       return;
     }
     const db = loadDemoDb();
@@ -691,19 +834,45 @@ export const dataService = {
         .from('food_requests')
         .select(`
           *,
-          ngo:profiles!ngo_id(*),
-          listing:food_listings(*, provider:profiles!provider_id(*)),
-          delivery:delivery_tasks(*, volunteer:profiles!volunteer_id(*))
+          listing:food_listings(*),
+          delivery:delivery_tasks(*)
         `)
         .order('created_at', { ascending: false });
       if (error) throw error;
+
       let rows = (data || []).map((r) => ({
         ...r,
         delivery: Array.isArray(r.delivery) ? r.delivery[0] || null : r.delivery,
       }));
       if (ngoId) rows = rows.filter((r) => r.ngo_id === ngoId);
       if (providerId) rows = rows.filter((r) => r.listing?.provider_id === providerId);
-      return rows;
+
+      const profileIds = [];
+      for (const r of rows) {
+        if (r.ngo_id) profileIds.push(r.ngo_id);
+        if (r.listing?.provider_id) profileIds.push(r.listing.provider_id);
+        if (r.delivery?.volunteer_id) profileIds.push(r.delivery.volunteer_id);
+      }
+      const pMap = await enrichSupabaseParticipantMaps(profileIds);
+
+      return rows.map((r) => ({
+        ...r,
+        ngo: pMap.get(r.ngo_id) || null,
+        listing: r.listing
+          ? {
+              ...r.listing,
+              provider: pMap.get(r.listing.provider_id) || null,
+            }
+          : null,
+        delivery: r.delivery
+          ? {
+              ...r.delivery,
+              volunteer: r.delivery.volunteer_id
+                ? pMap.get(r.delivery.volunteer_id) || null
+                : null,
+            }
+          : null,
+      }));
     }
 
     const db = loadDemoDb();
@@ -919,16 +1088,19 @@ export const dataService = {
 
   async confirmSelfPickupComplete(request, ngoProfile) {
     if (isSupabaseConfigured) {
-      await supabase
+      const sessionUser = await getAuthenticatedSessionUser();
+      const { error: reqErr } = await supabase
         .from('food_requests')
         .update({ status: 'completed' })
         .eq('id', request.id);
-      await supabase
+      if (reqErr) throw reqErr;
+      const { error: listErr } = await supabase
         .from('food_listings')
         .update({ status: 'completed' })
         .eq('id', request.listing_id);
+      if (listErr) throw formatListingPermissionError(listErr);
       await supabase.from('activity_logs').insert({
-        actor_id: ngoProfile.id,
+        actor_id: sessionUser.id,
         action: 'self_pickup_completed',
         entity_type: 'food_request',
         entity_id: request.id,
@@ -964,14 +1136,24 @@ export const dataService = {
         .select(`
           *,
           listing:food_listings(*),
-          request:food_requests(*),
-          provider:profiles!provider_id(*),
-          ngo:profiles!ngo_id(*),
-          volunteer:profiles!volunteer_id(*)
+          request:food_requests(*)
         `)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return data || [];
+      const rows = data || [];
+      const profileIds = [];
+      for (const d of rows) {
+        if (d.provider_id) profileIds.push(d.provider_id);
+        if (d.ngo_id) profileIds.push(d.ngo_id);
+        if (d.volunteer_id) profileIds.push(d.volunteer_id);
+      }
+      const pMap = await enrichSupabaseParticipantMaps(profileIds);
+      return rows.map((d) => ({
+        ...d,
+        provider: pMap.get(d.provider_id) || null,
+        ngo: pMap.get(d.ngo_id) || null,
+        volunteer: d.volunteer_id ? pMap.get(d.volunteer_id) || null : null,
+      }));
     }
 
     const db = loadDemoDb();
@@ -982,9 +1164,13 @@ export const dataService = {
 
   async claimDelivery(taskId, volunteerProfile) {
     if (!hasCapability(volunteerProfile, 'volunteer')) {
-      throw new Error('Activate Riding Volunteer mode to accept delivery assignments.');
+      throw new Error('Activate Riding Savior mode to accept delivery assignments.');
     }
-    if (volunteerProfile?.verification_status !== 'verified') {
+    const isEligibleVolunteer =
+      volunteerProfile?.verification_status === 'verified' ||
+      (volunteerProfile?.role === 'volunteer' &&
+        volunteerProfile?.verification_status !== 'rejected');
+    if (!isEligibleVolunteer) {
       throw new Error('Your account must be verified before accepting delivery assignments.');
     }
 
@@ -1081,14 +1267,16 @@ export const dataService = {
       if (error) throw error;
 
       const sharedStatus = nextStatus === 'picked_up' ? 'in_transit' : 'completed';
-      await supabase
+      const { error: listErr } = await supabase
         .from('food_listings')
         .update({ status: sharedStatus })
         .eq('id', task.listing_id);
-      await supabase
+      if (listErr) throw formatListingPermissionError(listErr);
+      const { error: reqErr } = await supabase
         .from('food_requests')
         .update({ status: sharedStatus })
         .eq('id', task.request_id);
+      if (reqErr) throw reqErr;
 
       await supabase.from('activity_logs').insert({
         actor_id: volunteerProfile.id,
@@ -1176,36 +1364,81 @@ export const dataService = {
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   },
 
-  async verifyUser(userId, verification_status, adminProfile) {
+  async verifyUser(userId, verification_status, adminProfile, rejectionReason = '') {
+    if (!['verified', 'rejected', 'pending'].includes(verification_status)) {
+      throw new Error('Invalid verification status.');
+    }
+    const cleanReason = typeof rejectionReason === 'string' ? rejectionReason.trim() : '';
+    if (verification_status === 'rejected' && !cleanReason) {
+      throw new Error('Please provide a rejection reason when declining an account.');
+    }
+
     if (isSupabaseConfigured) {
-      const { data, error } = await supabase
-        .from('profiles')
-        .update({ verification_status })
-        .eq('id', userId)
-        .select()
-        .single();
-      if (error) throw error;
-      await supabase.from('activity_logs').insert({
-        actor_id: adminProfile.id,
-        action: 'user_verification_updated',
-        entity_type: 'profile',
-        entity_id: userId,
-        summary: `Admin marked ${data.organization_name || data.full_name} as ${verification_status}.`,
+      const sessionUser = await getAuthenticatedSessionUser();
+      const { error: rpcError } = await supabase.rpc('admin_verify_user', {
+        target_user_id: userId,
+        new_status: verification_status,
+        reason: verification_status === 'rejected' ? cleanReason : null,
       });
+
+      if (rpcError) {
+        if (!isMissingRpcError(rpcError, 'admin_verify_user')) {
+          throw rpcError;
+        }
+        // Fallback when SQL migration RPC has not been applied yet (still enforced by PostgreSQL is_admin() RLS)
+        const patch = {
+          verification_status,
+          ...(verification_status === 'rejected'
+            ? { rejection_reason: cleanReason }
+            : { rejection_reason: null }),
+        };
+        const { data, error } = await supabase
+          .from('profiles')
+          .update(patch)
+          .eq('id', userId)
+          .select()
+          .single();
+        if (error) throw error;
+        await supabase.from('activity_logs').insert({
+          actor_id: sessionUser.id,
+          action: 'user_verification_updated',
+          entity_type: 'profile',
+          entity_id: userId,
+          summary:
+            verification_status === 'rejected'
+              ? `Admin marked ${data.organization_name || data.full_name} as rejected. Reason: ${cleanReason}`
+              : `Admin marked ${data.organization_name || data.full_name} as ${verification_status}.`,
+        });
+      }
+
       return fetchSupabaseProfileWithCapabilities(userId);
+    }
+
+    if (adminProfile?.role !== 'admin') {
+      throw new Error('Only authorized administrators can verify or reject accounts.');
+    }
+    if (userId === adminProfile.id) {
+      throw new Error('Administrators cannot modify their own verification status.');
     }
 
     const db = loadDemoDb();
     const idx = db.profiles.findIndex((p) => p.id === userId);
     if (idx === -1) throw new Error('User not found.');
-    db.profiles[idx] = { ...db.profiles[idx], verification_status };
+    db.profiles[idx] = {
+      ...db.profiles[idx],
+      verification_status,
+      rejection_reason: verification_status === 'rejected' ? cleanReason : null,
+    };
     db.logs.unshift({
       id: uid('log'),
       actor_id: adminProfile.id,
       action: 'user_verification_updated',
       entity_type: 'profile',
       entity_id: userId,
-      summary: `Admin marked ${db.profiles[idx].organization_name || db.profiles[idx].full_name} as ${verification_status}.`,
+      summary:
+        verification_status === 'rejected'
+          ? `Admin marked ${db.profiles[idx].organization_name || db.profiles[idx].full_name} as rejected. Reason: ${cleanReason}`
+          : `Admin marked ${db.profiles[idx].organization_name || db.profiles[idx].full_name} as ${verification_status}.`,
       created_at: new Date().toISOString(),
     });
     saveDemoDb(db);
@@ -1229,10 +1462,24 @@ export const dataService = {
   },
 
   async getPlatformStats() {
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('get_platform_stats');
+      if (!error && data) {
+        return {
+          totalMealsRescued: Number(data.totalMealsRescued) || 0,
+          activeListingsCount: Number(data.activeListingsCount) || 0,
+          verifiedNgos: Number(data.verifiedNgos) || 0,
+          verifiedProviders: Number(data.verifiedProviders) || 0,
+          completedDeliveries: Number(data.completedDeliveries) || 0,
+          co2PreventedKg: Number(data.co2PreventedKg) || 0,
+        };
+      }
+    }
+
     const [listings, users, deliveries] = await Promise.all([
       this.listListings({ includeAll: true }),
-      this.listUsers(),
-      isSupabaseConfigured ? this.listDeliveries() : Promise.resolve(loadDemoDb().deliveries),
+      isSupabaseConfigured ? Promise.resolve([]) : this.listUsers(),
+      isSupabaseConfigured ? Promise.resolve([]) : Promise.resolve(loadDemoDb().deliveries),
     ]);
 
     const completedMeals = listings

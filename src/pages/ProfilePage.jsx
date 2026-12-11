@@ -9,6 +9,7 @@ import {
   getProfileCapabilities,
 } from '../utils/formatters';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { VerificationBanner } from '../components/common/VerificationBanner';
 import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
@@ -63,6 +64,7 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+      <VerificationBanner />
       <DualRoleWorkspaceBar activeMode="profile" />
 
       <div className="card p-6 sm:p-8">

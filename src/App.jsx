@@ -67,6 +67,7 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/admin" element={<Navigate to="/dashboard/admin" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>

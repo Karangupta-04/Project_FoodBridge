@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 
 export function Footer() {
-  const { isLiveBackend } = useAuth();
+  const { profile, isLiveBackend } = useAuth();
   const { t } = useLanguage();
 
   return (
@@ -29,6 +29,12 @@ export function Footer() {
           </Link>
           <Link to="/auth" className="hover:text-forest-600">
             {t('footer.partnerPortal')}
+          </Link>
+          <Link
+            to={profile?.role === 'admin' ? '/dashboard/admin' : '/auth?portal=admin'}
+            className="hover:text-forest-600"
+          >
+            {t('footer.adminConsole')}
           </Link>
           <span className="inline-flex items-center gap-1.5 text-slate-500">
             <ShieldCheck className="h-4 w-4 text-forest-600" />
