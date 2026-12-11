@@ -27,7 +27,12 @@ export function AuthProvider({ children }) {
     if (isSupabaseConfigured && supabase) {
       const {
         data: { subscription },
-      } = supabase.auth.onAuthStateChange(() => {
+      } = supabase.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_OUT') {
+          setProfile(null);
+          setLoading(false);
+          return;
+        }
         refreshProfile();
       });
       return () => subscription.unsubscribe();

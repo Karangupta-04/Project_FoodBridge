@@ -122,6 +122,7 @@ export const translations = {
     footer: {
       surplusMap: 'Surplus Map',
       partnerPortal: 'Partner Portal',
+      adminConsole: 'Admin Console',
       supabaseActive: 'Supabase PostgreSQL + RLS Active',
       demoActive: 'Local Demo Mode Active',
     },
@@ -132,6 +133,9 @@ export const translations = {
         'Please contact FoodBridge Trust & Safety or update your organization registration ID.',
       pendingDesc:
         'You can explore the platform now. Publishing surplus listings or requesting food unlocks once an Administrator verifies your organization.',
+      reasonLabel: 'Reason:',
+      verifiedBannerTitle: 'Organization Verified',
+      verifiedBannerDesc: 'Your account is verified and cleared to transact on FoodBridge.',
       switchToAdmin: 'Switch to Admin to Verify',
       reviewProfile: 'Review Profile',
     },
@@ -270,6 +274,11 @@ export const translations = {
       liveHeading: 'Connected to Live Supabase',
       liveDesc:
         'Your session, organization verification status, listings, requests, and food images are backed by Supabase Auth, PostgreSQL Row Level Security, and Supabase Storage.',
+      adminPortalTitle: 'Platform Admin Console',
+      adminPortalDesc:
+        'Sign in with an Admin account to review and approve pending Providers and NGOs. For security, Admin roles cannot be self-registered—promote an account in Supabase SQL Editor:',
+      adminSignInBanner:
+        'Signing in for Admin Console: use your Supabase account promoted to role = admin.',
       trustTitle: 'Trust & Food Safety Verification',
       trustBullet1: '• Food Providers & NGOs undergo Admin verification before transacting.',
       trustBullet2: '• Every batch carries an expiry countdown and dietary allergen tags.',
@@ -325,6 +334,8 @@ export const translations = {
     },
     provider: {
       workspaceLabel: 'Food Provider Workspace',
+      verificationRequiredHint:
+        'Admin verification is required before publishing surplus food batches.',
       closeForm: 'Close Listing Form',
       postSurplus: 'Post Surplus Food',
       activeBatches: 'Active Batches',
@@ -493,6 +504,13 @@ export const translations = {
       co2Prevented: 'CO₂ Prevented',
       co2PreventedHint: 'Estimated emissions saved',
       verificationQueue: 'Organization Verification Queue',
+      accessRequiredTitle: 'Administrator Access Required',
+      accessRequiredDesc:
+        'You are signed in as {email} ({role}). Only accounts with role = admin in Supabase can open the Admin Verification Console.',
+      accessRequiredSqlHint:
+        'To promote this account in Supabase Dashboard → SQL Editor, run:',
+      backToMyDashboard: 'Back to My Dashboard',
+      signOutToSwitchAdmin: 'Sign Out & Sign In as Admin',
       filterPending: 'Pending',
       filterVerified: 'Verified',
       filterRejected: 'Rejected',
@@ -502,6 +520,32 @@ export const translations = {
       na: 'N/A',
       verify: 'Verify',
       reject: 'Reject',
+      roleAll: 'All Roles',
+      roleProvider: 'Food Providers',
+      roleNgo: 'NGOs / Shelters',
+      roleVolunteer: 'Riding Saviors',
+      reviewDetails: 'Review Details',
+      profileReviewTitle: 'Organization & Partner Review',
+      contactPerson: 'Contact Name',
+      email: 'Email',
+      phone: 'Phone',
+      address: 'Address',
+      coordinates: 'Coordinates',
+      capacityNote: 'Capacity / Notes',
+      registeredAt: 'Registered',
+      capabilitiesLabel: 'Capabilities',
+      rejectionReasonLabel: 'Rejection Reason',
+      rejectionReasonPlaceholder:
+        'Explain what needs correction (e.g., invalid FSSAI ID, incomplete address)...',
+      rejectionReasonRequired:
+        'Please provide a rejection reason before declining this account.',
+      confirmReject: 'Confirm Rejection',
+      rejectModalTitle: 'Decline Verification Request',
+      rejectModalDesc: 'Provide a clear reason so {name} knows what to update.',
+      updatingStatus: 'Updating...',
+      loadError: 'Could not load admin dashboard data.',
+      verifyError: 'Could not update verification status.',
+      expireError: 'Could not expire listing.',
       servingsByCategory: 'Surplus Servings by Category',
       servingsByCategorySub: 'Volume tracked across active and completed batches',
       liveActivity: 'Live Platform Activity',
@@ -658,6 +702,7 @@ export const translations = {
     footer: {
       surplusMap: 'भोजन मानचित्र',
       partnerPortal: 'पार्टनर पोर्टल',
+      adminConsole: 'एडमिन कंसोल',
       supabaseActive: 'Supabase PostgreSQL + RLS सक्रिय',
       demoActive: 'लोकल डेमो मोड सक्रिय',
     },
@@ -668,6 +713,9 @@ export const translations = {
         'कृपया FoodBridge ट्रस्ट एवं सेफ्टी से संपर्क करें या अपनी संगठन पंजीकरण आईडी अपडेट करें।',
       pendingDesc:
         'आप अभी प्लेटफ़ॉर्म देख सकते हैं। एडमिन द्वारा आपके संगठन का सत्यापन होने के बाद अतिरिक्त भोजन सूचीबद्ध करना या अनुरोध करना अनलॉक हो जाएगा।',
+      reasonLabel: 'कारण:',
+      verifiedBannerTitle: 'संगठन सत्यापित',
+      verifiedBannerDesc: 'आपका खाता सत्यापित है और FoodBridge पर लेन-देन के लिए स्वीकृत है।',
       switchToAdmin: 'सत्यापन के लिए एडमिन बनें',
       reviewProfile: 'प्रोफ़ाइल देखें',
     },
@@ -806,6 +854,11 @@ export const translations = {
       liveHeading: 'लाइव Supabase से जुड़ा है',
       liveDesc:
         'आपका सत्र, संगठन सत्यापन स्थिति, सूचियां, अनुरोध और भोजन तस्वीरें Supabase Auth, PostgreSQL RLS और Supabase Storage द्वारा संचालित हैं।',
+      adminPortalTitle: 'प्लेटफ़ॉर्म एडमिन कंसोल',
+      adminPortalDesc:
+        'लंबित प्रदाताओं और एनजीओ की समीक्षा व स्वीकृति के लिए एडमिन खाते से साइन इन करें। सुरक्षा के लिए एडमिन भूमिका स्वयं पंजीकृत नहीं की जा सकती—Supabase SQL Editor में खाता प्रमोट करें:',
+      adminSignInBanner:
+        'एडमिन कंसोल के लिए साइन इन: role = admin में प्रमोट किए गए अपने Supabase खाते का उपयोग करें।',
       trustTitle: 'विश्वास और खाद्य सुरक्षा सत्यापन',
       trustBullet1: '• लेन-देन से पहले भोजन प्रदाताओं और एनजीओ का एडमिन सत्यापन होता है।',
       trustBullet2: '• प्रत्येक बैच में समाप्ति समय और एलर्जी/आहार टैग शामिल होते हैं।',
@@ -861,6 +914,8 @@ export const translations = {
     },
     provider: {
       workspaceLabel: 'भोजन प्रदाता कार्यक्षेत्र',
+      verificationRequiredHint:
+        'अतिरिक्त भोजन बैच प्रकाशित करने से पहले एडमिन सत्यापन आवश्यक है।',
       closeForm: 'फॉर्म बंद करें',
       postSurplus: 'अतिरिक्त भोजन पोस्ट करें',
       activeBatches: 'सक्रिय बैच',
@@ -1029,6 +1084,13 @@ export const translations = {
       co2Prevented: 'CO₂ उत्सर्जन रोका गया',
       co2PreventedHint: 'अनुमानित उत्सर्जन बचत',
       verificationQueue: 'संगठन सत्यापन कतार',
+      accessRequiredTitle: 'एडमिनिस्ट्रेटर अनुमति आवश्यक है',
+      accessRequiredDesc:
+        'आप {email} ({role}) के रूप में साइन इन हैं। केवल Supabase में role = admin वाले खाते ही एडमिन सत्यापन कंसोल खोल सकते हैं।',
+      accessRequiredSqlHint:
+        'इस खाते को Supabase Dashboard → SQL Editor में प्रमोट करने के लिए चलाएं:',
+      backToMyDashboard: 'मेरे डैशबोर्ड पर वापस जाएं',
+      signOutToSwitchAdmin: 'साइन आउट करें और एडमिन के रूप में साइन इन करें',
       filterPending: 'लंबित',
       filterVerified: 'सत्यापित',
       filterRejected: 'अस्वीकृत',
@@ -1038,6 +1100,32 @@ export const translations = {
       na: 'उपलब्ध नहीं',
       verify: 'सत्यापित करें',
       reject: 'अस्वीकार करें',
+      roleAll: 'सभी भूमिकाएं',
+      roleProvider: 'भोजन प्रदाता',
+      roleNgo: 'एनजीओ / आश्रय',
+      roleVolunteer: 'राइडिंग सेवियर',
+      reviewDetails: 'विवरण देखें',
+      profileReviewTitle: 'संगठन और भागीदार समीक्षा',
+      contactPerson: 'संपर्क नाम',
+      email: 'ईमेल',
+      phone: 'फ़ोन',
+      address: 'पता',
+      coordinates: 'निर्देशांक',
+      capacityNote: 'क्षमता / नोट्स',
+      registeredAt: 'पंजीकृत',
+      capabilitiesLabel: 'क्षमताएं',
+      rejectionReasonLabel: 'अस्वीकृति कारण',
+      rejectionReasonPlaceholder:
+        'सुधार की आवश्यकता बताएं (जैसे: अमान्य FSSAI आईडी, अधूरा पता)...',
+      rejectionReasonRequired:
+        'इस खाते को अस्वीकार करने से पहले कृपया कारण दर्ज करें।',
+      confirmReject: 'अस्वीकृति की पुष्टि करें',
+      rejectModalTitle: 'सत्यापन अनुरोध अस्वीकार करें',
+      rejectModalDesc: 'एक स्पष्ट कारण लिखें ताकि {name} जान सके कि क्या अपडेट करना है।',
+      updatingStatus: 'अपडेट हो रहा है...',
+      loadError: 'एडमिन डैशबोर्ड डेटा लोड नहीं हो सका।',
+      verifyError: 'सत्यापन स्थिति अपडेट नहीं हो सकी।',
+      expireError: 'सूची समाप्त नहीं की जा सकी।',
       servingsByCategory: 'श्रेणी के अनुसार अतिरिक्त परोसन',
       servingsByCategorySub: 'सक्रिय और पूर्ण बैचों में कुल मात्रा',
       liveActivity: 'लाइव प्लेटफ़ॉर्म गतिविधि',

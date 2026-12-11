@@ -168,6 +168,10 @@ export function ProviderDashboard() {
   }, [profile]);
 
   const startCreateListing = () => {
+    if (!isVerified) {
+      setActionError(t('provider.verificationRequiredHint'));
+      return;
+    }
     if (showForm && !editingListingId) {
       setShowForm(false);
       return;
@@ -177,6 +181,10 @@ export function ProviderDashboard() {
   };
 
   const startEditListing = (item) => {
+    if (!isVerified) {
+      setActionError(t('provider.verificationRequiredHint'));
+      return;
+    }
     setFormError('');
     setEditingListingId(item.id);
     setEditingImageUrl(item.image_url || '');
@@ -204,6 +212,10 @@ export function ProviderDashboard() {
 
   const handleSaveListing = async (e) => {
     e.preventDefault();
+    if (!isVerified) {
+      setFormError(t('provider.verificationRequiredHint'));
+      return;
+    }
     setFormError('');
     setSubmitting(true);
     try {
@@ -331,15 +343,26 @@ export function ProviderDashboard() {
           <p className="text-base font-extrabold uppercase tracking-wide text-forest-600 dark:text-forest-400 sm:text-lg md:text-xl">
             {t('provider.workspaceLabel')}
           </p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
-            {profile?.organization_name || profile?.full_name}
-          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
+              {profile?.organization_name || profile?.full_name}
+            </h1>
+            {profile?.verification_status && (
+              <StatusBadge status={profile.verification_status} />
+            )}
+          </div>
+          {!isVerified && (
+            <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+              {t('provider.verificationRequiredHint')}
+            </p>
+          )}
         </div>
         <button
           type="button"
           disabled={!isVerified}
           onClick={startCreateListing}
-          className="btn-primary"
+          title={!isVerified ? t('provider.verificationRequiredHint') : undefined}
+          className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus className="h-4 w-4" />
           {showForm && !editingListingId ? t('provider.closeForm') : t('provider.postSurplus')}

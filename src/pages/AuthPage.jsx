@@ -23,7 +23,9 @@ import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function AuthPage() {
   const [searchParams] = useSearchParams();
-  const initialMode = searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
+  const isAdminPortal = searchParams.get('portal') === 'admin';
+  const initialMode =
+    !isAdminPortal && searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
 
   const { profile, isLiveBackend, signIn, signUp, signInAsDemoPersona } = useAuth();
   const { theme } = useTheme();
@@ -52,7 +54,9 @@ export function AuthPage() {
 
   useEffect(() => {
     const qMode = searchParams.get('mode');
-    if (qMode === 'signup' || qMode === 'signin') {
+    if (searchParams.get('portal') === 'admin') {
+      setMode('signin');
+    } else if (qMode === 'signup' || qMode === 'signin') {
       setMode(qMode);
     }
   }, [searchParams]);
@@ -171,6 +175,13 @@ export function AuthPage() {
                 {t('auth.registerTab')}
               </button>
             </div>
+
+            {isAdminPortal && mode === 'signin' && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-forest-200 bg-forest-50 p-3 text-xs font-medium text-forest-800">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{t('auth.adminSignInBanner')}</span>
+              </div>
+            )}
 
             {error && (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">
@@ -461,13 +472,29 @@ export function AuthPage() {
               </div>
             </div>
           ) : (
-            <div className="card p-6">
-              <h2 className="text-lg font-extrabold text-charcoal">
-                {t('auth.liveHeading')}
-              </h2>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                {t('auth.liveDesc')}
-              </p>
+            <div className="space-y-5">
+              <div className="card p-6">
+                <h2 className="text-lg font-extrabold text-charcoal">
+                  {t('auth.liveHeading')}
+                </h2>
+                <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                  {t('auth.liveDesc')}
+                </p>
+              </div>
+
+              <div className="card border-forest-200/80 p-6">
+                <h3 className="text-sm font-extrabold text-charcoal">
+                  {t('auth.adminPortalTitle')}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  {t('auth.adminPortalDesc')}
+                </p>
+                <pre className="mt-3 overflow-x-auto rounded-xl bg-slate-900 p-3 text-[11px] text-emerald-300">
+{`update public.profiles
+set role = 'admin', verification_status = 'verified'
+where email = 'your-admin@example.com';`}
+                </pre>
+              </div>
             </div>
           )}
 

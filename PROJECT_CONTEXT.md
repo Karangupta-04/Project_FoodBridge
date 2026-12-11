@@ -83,7 +83,8 @@ Project_FoodBridge/
 │   ├── schema.sql                  # Enums, tables, triggers, RLS helper functions, RLS & Storage policies
 │   ├── seed.sql                    # SQL snippets for admin promotion & test account verification
 │   └── migrations/
-│       └── 20261211_dual_role_capabilities.sql # Additive dual-role user_capabilities migration + RLS + schema reload
+│       ├── 20261211_dual_role_capabilities.sql # Additive dual-role user_capabilities migration + RLS + schema reload
+│       └── 20261211_fix_verification_and_food_listings_permissions.sql # Table GRANTs, rejection_reason, admin_verify_user RPC, safe partner RPCs & tightened RLS
 └── src/
     ├── App.jsx                     # ThemeProvider, AuthProvider, BrowserRouter, route definitions
     ├── main.jsx                    # React 18 root mount
@@ -154,7 +155,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 1. **`public.profiles`**
    - `id` (`uuid`, PK, FK → `auth.users(id) on delete cascade`)
    - `email` (`text not null`), `full_name` (`text not null`), `organization_name` (`text`), `registration_number` (`text`)
-   - `role` (`public.user_role not null default 'ngo'`), `verification_status` (`public.verification_status not null default 'pending'`)
+   - `role` (`public.user_role not null default 'ngo'`), `verification_status` (`public.verification_status not null default 'pending'`), `rejection_reason` (`text`)
    - `phone` (`text`), `address` (`text`), `latitude` (`double precision default 12.9716`), `longitude` (`double precision default 77.5946`), `capacity_note` (`text`)
    - `created_at`, `updated_at` (`timestamptz`)
 2. **`public.food_listings`**
@@ -188,15 +189,19 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 ### Database Functions & Triggers
 - `public.set_updated_at()` + triggers on `profiles`, `food_listings`, `food_requests`, `delivery_tasks`.
 - `public.handle_new_user()` (`security definer`, trigger `on_auth_user_created` on `auth.users`): auto-creates `profiles` row on signup, seeds initial `'provider'`/`'volunteer'` row in `user_capabilities`, blocks self-escalation to `'admin'`, and auto-verifies `'volunteer'` while setting `'provider'`/`'ngo'` to `'pending'`.
-- RLS helpers (`security definer`): `public.current_user_role()`, `public.is_verified_user()`, `public.is_admin()`, `public.has_capability(target_capability)`.
+- `public.handle_capability_activation()` (`security definer`, trigger `trg_user_capabilities_after_insert` on `user_capabilities`): moves primary `'volunteer'` accounts to `'pending'` when they activate `'provider'` capability so Admin approval is required before publishing surplus food.
+- `public.enforce_food_listing_update()` (`security definer`, trigger `trg_food_listings_enforce_update` on `food_listings`): blocks `provider_id` transfer and restricts non-owner involved NGOs/volunteers to valid `status` transitions only.
+- RLS helpers (`security definer`): `public.current_user_role()`, `public.current_user_verification_status()`, `public.current_user_rejection_reason()`, `public.is_verified_user()`, `public.is_admin()`, `public.has_capability(target_capability)`.
+- Trusted RPCs (`security definer`): `public.admin_verify_user(target_user_id, new_status, reason)`, `public.activate_user_capability(target_capability)`, `public.get_public_org_summaries(org_ids)`, `public.get_participant_profiles(target_ids)`, `public.get_platform_stats()`.
 
 ### RLS Policies & Storage
+- **Table Privileges (`GRANT`s):** Explicit `GRANT USAGE ON SCHEMA public`, `SELECT` on `food_listings` for `anon`, and scoped `SELECT`/`INSERT`/`UPDATE`/`DELETE` privileges for `authenticated` across all 6 tables + RPCs.
 - **RLS enabled** on all 6 tables:
-  - `profiles`: SELECT restricted to `id = auth.uid() OR public.is_admin()`; UPDATE restricts non-admins from changing `role` or `verification_status`.
+  - `profiles`: SELECT restricted to `id = auth.uid() OR public.is_admin()`; UPDATE restricts non-admins from changing `role`, `verification_status`, or `rejection_reason`.
   - `user_capabilities`: SELECT restricted to `user_id = auth.uid() OR public.is_admin()`; INSERT restricted to non-rejected `'provider'` / `'volunteer'` activating `'provider'` or `'volunteer'` for `auth.uid()`; explicit `grant select, insert on public.user_capabilities to authenticated`.
-  - `food_listings`: SELECT `using (true)`; INSERT restricted to verified `has_capability('provider')`; UPDATE restricted to provider owner, admin, involved NGO, or assigned volunteer (`d.volunteer_id = auth.uid()`); DELETE restricted to owner or admin.
+  - `food_listings`: SELECT allows `'available'`, `'requested'`, `'completed'`, owner (`provider_id = auth.uid()`), admin, involved NGO, or Riding Savior; INSERT restricted to verified `has_capability('provider')`; UPDATE restricted to verified `provider_id = auth.uid()`, admin, involved NGO (`pending`/`approved`/`completed`), or assigned volunteer (`claimed`/`picked_up`/`delivered`) with column-level protection via `enforce_food_listing_update()`; DELETE restricted to owner or admin.
   - `food_requests`: SELECT restricted to involved NGO, listing provider, `has_capability('volunteer')`, or admin; INSERT restricted to verified `ngo`; UPDATE restricted to NGO owner, listing provider, assigned volunteer, or admin.
-  - `delivery_tasks`: SELECT restricted to participants, `has_capability('volunteer')`, or admin; INSERT restricted to provider or admin; UPDATE allows verified `has_capability('volunteer')` (`provider_id <> auth.uid()`) to claim unassigned `awaiting_volunteer` tasks or update own tasks; `chk_delivery_volunteer_not_provider` enforces `volunteer_id is null or volunteer_id <> provider_id`.
+  - `delivery_tasks`: SELECT restricted to participants, `has_capability('volunteer')`, or admin; INSERT restricted to provider or admin; UPDATE allows verified `has_capability('volunteer')` (or non-rejected primary `'volunteer'` awaiting Provider upgrade approval) with `provider_id <> auth.uid()` to claim unassigned `awaiting_volunteer` tasks or update own tasks; `chk_delivery_volunteer_not_provider` enforces `volunteer_id is null or volunteer_id <> provider_id`.
   - `activity_logs`: SELECT restricted to `public.is_admin()`; INSERT allowed for authenticated `actor_id = auth.uid() or public.is_admin()`.
 - **Storage Bucket:** `food-images` (`public = true`). Public SELECT; authenticated INSERT; owner DELETE (`owner = auth.uid()`).
 
@@ -230,13 +235,13 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 | Auth, Signup & hCaptcha | Complete (Code) | `src/pages/AuthPage.jsx`, `src/context/AuthContext.jsx`, `src/services/dataService.js` | Email/password auth, role onboarding, map pin picker, hCaptcha in Live Mode, 1-click Demo personas. |
 | Dark / Light Theme Toggle | Complete (Code) | `src/context/ThemeContext.jsx`, `src/components/layout/Navbar.jsx`, `src/index.css` | Top-left navbar toggle button persisting `'light'`/`'dark'` in `localStorage` (`foodbridge_theme`). |
 | Bilingual EN ↔ हिंदी Switching | Complete (Code) | `src/i18n/translations.js`, `src/context/LanguageContext.jsx`, `src/components/layout/Navbar.jsx`, `index.html`, `tailwind.config.js` | Top-left `EN | हिंदी` toggle with `localStorage` persistence (`foodbridge_language`), Noto Sans Devanagari typography, and centralized `t(key, vars)` across all pages/components. |
-| Provider Surplus Management | Complete (Code) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js`, `src/components/common/FoodImage.jsx` | Create, edit (`updateListing`), expire, delete listings; optional photo upload with preview/remove (`image_url: null` when omitted — no default stock photo); approve/decline NGO requests. |
+| Provider Surplus Management | Complete (Code + SQL) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js`, `src/components/common/FoodImage.jsx`, `src/components/common/VerificationBanner.jsx` | Create, edit (`updateListing`), expire, delete listings; optional photo upload with preview/remove (`image_url: null` when omitted); verification status badge, rejection reason display, and unverified publish lock. |
 | NGO Request & Tracking Flow | Complete (Code) | `src/pages/NgoDashboard.jsx`, `src/components/ngo/RequestFoodModal.jsx` | Submit portion/delivery requests, track route map, confirm self-pickup receipt. |
 | Riding Savior Logistics | Complete (Code) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up & delivered. |
-| Admin Verification & Oversight | Complete (Code) | `src/pages/AdminDashboard.jsx`, `src/services/dataService.js` | Filter & verify/reject users, category serving bars, live activity feed, expire listings. |
+| Admin Verification & Oversight | Complete (Code + SQL) | `src/pages/AdminDashboard.jsx`, `src/services/dataService.js`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` | Filter by status & role, inspect full profile details modal, approve or reject with mandatory reason via `admin_verify_user` RPC, category serving bars, live activity feed, expire listings. |
 | Geocoding & Unified Maps | Complete (Code) | `src/components/map/FoodBridgeMap.jsx`, `src/services/geocodingService.js` | CARTO/OSM tiles, Photon/Nominatim/Geoapify search & reverse geocoding, `ResizeObserver` invalidateSize. |
-| Dual-Role Capabilities (`Provider` ↔ `Riding Savior`) | Complete (Code + SQL) | `supabase/migrations/20261211_dual_role_capabilities.sql`, `src/components/common/DualRoleWorkspaceBar.jsx`, `src/services/dataService.js`, `src/utils/formatters.js` | Persistent `user_capabilities` table preserving `profiles.role`, one-click activation, unified EN/HI mode switcher, preparation time & availability controls, and self-delivery prevention. |
-| Live Supabase End-to-End | Partially Verified | `supabase/schema.sql`, `supabase/migrations/20261211_dual_role_capabilities.sql`, `src/lib/supabase.js` | Read-only anon REST probe confirmed `public.user_capabilities` exists in live Supabase schema cache (`42501` vs `404 PGRST205` for nonexistent table); full authenticated live browser flows and `authenticated` grants require executing the latest SQL migration in Supabase SQL Editor. |
+| Dual-Role Capabilities (`Provider` ↔ `Riding Savior`) | Complete (Code + SQL) | `supabase/migrations/20261211_dual_role_capabilities.sql`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, `src/components/common/DualRoleWorkspaceBar.jsx`, `src/services/dataService.js`, `src/utils/formatters.js` | Persistent `user_capabilities` table preserving `profiles.role`, one-click activation, Admin verification requirement when a Riding Savior activates Provider capability, unified EN/HI mode switcher, and self-delivery prevention. |
+| Live Supabase End-to-End | Partially Verified | `supabase/schema.sql`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, `src/lib/supabase.js` | Anon REST probe confirmed `42501 permission denied for table food_listings` (and missing table `GRANT`s on all 6 tables) on the live project before running the migration; execute `20261211_fix_verification_and_food_listings_permissions.sql` in Supabase SQL Editor and re-test live authenticated flows. |
 | Automated Tests / Linting | Pending | `package.json` | No unit/integration test runner or linter is configured. |
 
 ---
@@ -281,13 +286,18 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 7. **2026-12-11 — Dual-Role Capability System & `main` Merge Reconciliation (`Kamal_testing`)**
    - Implemented capability-based Provider ↔ Riding Savior dual-role switching via `public.user_capabilities`, `public.has_capability()`, `chk_delivery_volunteer_not_provider`, `DualRoleWorkspaceBar.jsx`, `dataService.activateCapability`, ownership & self-delivery guards, preparation time (`prepared_at`), and availability controls.
    - Reconciled merge `60d49ec` (which brought EN/HI localization, Riding Savior labels, and no-default-photo from `main` into `Kamal_testing`) by restoring capability helpers in `src/utils/formatters.js`, fixing `ProtectedRoute.jsx`, `Navbar.jsx`, `LandingPage.jsx`, `ProviderDashboard.jsx`, and `VolunteerDashboard.jsx` (fixing missing `useLocation`, `isOwnListing` reference, duplicate progress strip, and `#delivery-history` JSX), and adding full EN/HI keys in `src/i18n/translations.js`.
+8. **2026-12-11 — Fix Admin Verification Workflow, Rejection Reasons & `food_listings` Permissions**
+   - Diagnosed live Supabase `42501 permission denied for table food_listings` (missing PostgreSQL table `GRANT`s on `public.food_listings` and sibling tables, plus `profiles` RLS blocking joined `provider:profiles!provider_id(*)` reads) and fixed `AdminDashboard.jsx` missing imports (`getProfileCapabilities`, `CAPABILITY_META`).
+   - Added `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` and synchronized `supabase/schema.sql` with: `GRANT`s for `anon`/`authenticated`/`service_role`, `profiles.rejection_reason`, `admin_verify_user` & `activate_user_capability` `SECURITY DEFINER` RPCs, `handle_capability_activation` trigger (requiring Admin verification when a Riding Savior activates Provider capability), `enforce_food_listing_update` trigger, and safe `get_public_org_summaries` / `get_participant_profiles` / `get_platform_stats` RPCs.
+   - Updated `src/services/dataService.js`, `src/context/AuthContext.jsx`, `src/pages/AdminDashboard.jsx` (role filter, profile review modal, mandatory rejection reason modal, error handling), `src/pages/ProviderDashboard.jsx` (header verification badge & unverified publish lock), `src/pages/ProfilePage.jsx`, `src/components/common/VerificationBanner.jsx` (rejection reason display), `src/App.jsx` (`/admin` route redirect to `/dashboard/admin`), `src/components/layout/Footer.jsx` (Admin Console link), `src/components/common/ProtectedRoute.jsx` (clear Admin Access Required guidance for non-admins), `src/pages/AuthPage.jsx` (Live Mode Admin Console sign-in guidance), and `src/i18n/translations.js` (EN/HI).
 
 ---
 
 ## I. Bugs and Known Issues
 
-1. **Confirmed RLS / Query Mismatch Risk in Live Mode (`supabase/schema.sql` vs `src/services/dataService.js`):**
-   - `supabase/schema.sql` lines 292–299 restrict `profiles` SELECT to `id = auth.uid() OR public.is_admin()`. However, `dataService.listListings()`, `listRequests()`, `listDeliveries()`, and `getPlatformStats()` query joined `profiles` columns (`provider:profiles!provider_id(*)`, `ngo:profiles!ngo_id(*)`, `volunteer:profiles!volunteer_id(*)`) and `listUsers()` as non-admin users. In Live Mode, non-admins will receive `null` for other organizations' joined `profiles` fields or empty partner counts unless a safe public organization view/RPC or scoped policy is introduced.
+1. **Resolved in Code & SQL Migration (Pending SQL Execution in Live DB):**
+   - `supabase/schema.sql` previously restricted `profiles` SELECT to `id = auth.uid() OR public.is_admin()` while `dataService` embedded `profiles` joins (`provider:profiles!provider_id(*)`), AND omitted table `GRANT`s for `food_listings`, `profiles`, `food_requests`, `delivery_tasks`, and `activity_logs`—causing `42501 permission denied for table food_listings` in live Supabase.
+   - Fixed in `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` and `src/services/dataService.js` via explicit `GRANT`s and `SECURITY DEFINER` RPCs (`get_public_org_summaries`, `get_participant_profiles`, `get_platform_stats`). Requires executing the migration in Supabase SQL Editor.
 2. **Confirmed Live Auth hCaptcha Dependency (`src/pages/AuthPage.jsx`):**
    - In Live Mode (`isLiveBackend === true`), `AuthPage.jsx` requires `captchaToken` and renders `<HCaptcha sitekey={import.meta.env.VITE_HCAPTCHA_SITE_KEY} />`. If `VITE_HCAPTCHA_SITE_KEY` is missing in `.env`, Live Mode sign-in/sign-up will be blocked.
 3. **Confirmed Missing Automated Tests & Linting (`package.json`):**
@@ -333,9 +343,9 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ## L. Latest Project State
 
-- **Last Verified Working State:** Reconciled dual-role capability system (`Provider` ↔ `Riding Savior`) with EN/HI localization and `main` updates on branch `Kamal_testing`.
-- **Most Recent Completed Task:** Restored capability helpers in `formatters.js`, added `dualRole` EN/HI translations, fixed post-merge issues in `ProtectedRoute.jsx`, `Navbar.jsx`, `LandingPage.jsx`, `ProviderDashboard.jsx`, and `VolunteerDashboard.jsx`, and verified `public.user_capabilities` presence in the connected Supabase schema cache.
-- **Current Known Issues:** `profiles` SELECT RLS (`id = auth.uid() OR is_admin()`) may block joined provider/NGO/Riding Savior display names in Live Mode; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; `20261211_dual_role_capabilities.sql` must be executed in Supabase SQL Editor to ensure `authenticated` grants and updated RLS policies are live; automated Jest/Vitest runner and ESLint are not configured.
-- **Current Git State:** Branch `Kamal_testing` (with reconciled dual-role + localization changes ready for commit).
-- **Last Validation Performed:** `npm.cmd run build` and `verify_dual_role.mjs` (Vite SSR Demo adapter check) verified after final edits.
-- **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261211_dual_role_capabilities.sql` in Supabase SQL Editor, then test Provider ↔ Riding Savior role activation, listing creation, and logout/login persistence in the live browser.
+- **Last Verified Working State:** Fixed Admin verification workflow (with profile review & mandatory rejection reasons), dual-role Provider verification gate, and `food_listings` permissions & RLS in code and SQL migration.
+- **Most Recent Completed Task:** Created `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, synchronized `supabase/schema.sql`, updated `dataService.js`, `AuthContext.jsx`, `AdminDashboard.jsx`, `ProviderDashboard.jsx`, `ProfilePage.jsx`, `VerificationBanner.jsx`, and `translations.js`, and verified production build + Demo Mode scenario tests.
+- **Current Known Issues:** Live Supabase database currently lacks the new table `GRANT`s, `rejection_reason` column, and RPCs until `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` is executed in Supabase SQL Editor; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
+- **Current Git State:** Branch `Kamal_testing` (uncommitted fixes for verification workflow & `food_listings` permissions).
+- **Last Validation Performed:** `npm.cmd run build`, Vite SSR module + Demo Mode scenario verification (`verify_issues.mjs`), and read-only live Supabase REST probe (confirmed `42501` prior to running SQL migration).
+- **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` in Supabase SQL Editor, promote your admin profile if needed, and run the 10 live verification & `food_listings` scenarios in the browser.

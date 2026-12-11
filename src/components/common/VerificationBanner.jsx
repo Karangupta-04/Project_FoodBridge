@@ -33,6 +33,12 @@ export function VerificationBanner() {
             <p className="mt-0.5 text-xs opacity-90">
               {isRejected ? t('verification.declinedDesc') : t('verification.pendingDesc')}
             </p>
+            {isRejected && profile.rejection_reason && (
+              <p className="mt-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs font-semibold text-rose-900">
+                <span className="font-bold">{t('verification.reasonLabel')}</span>{' '}
+                {profile.rejection_reason}
+              </p>
+            )}
           </div>
         </div>
 
