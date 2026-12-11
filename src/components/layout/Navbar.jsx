@@ -15,12 +15,14 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { ROLE_META, isDualRoleUser } from '../../utils/formatters';
+import { useLanguage } from '../../context/LanguageContext';
+import { ROLE_META } from '../../utils/formatters';
 import { dataService } from '../../services/dataService';
 
 export function Navbar() {
   const { profile, isLiveBackend, signInAsDemoPersona, signOut, resetDemo } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { language, setLanguage, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const navigate = useNavigate();
@@ -44,118 +46,122 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3 sm:gap-4">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} theme`}
+            aria-label={theme === 'dark' ? t('nav.switchToLight') : t('nav.switchToDark')}
+            title={theme === 'dark' ? t('nav.switchToLight') : t('nav.switchToDark')}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-canvas px-2.5 py-2 text-xs font-semibold text-charcoal shadow-sm transition hover:border-forest-400 hover:bg-forest-50/60 dark:border-slate-700 dark:bg-[#1B2923] dark:text-slate-100 dark:hover:border-forest-500"
           >
             {theme === 'dark' ? (
               <>
                 <Sun className="h-4 w-4 text-amber-400" />
-                <span className="hidden sm:inline">Light</span>
+                <span className="hidden sm:inline">{t('nav.light')}</span>
               </>
             ) : (
               <>
                 <Moon className="h-4 w-4 text-forest-600" />
-                <span className="hidden sm:inline">Dark</span>
+                <span className="hidden sm:inline">{t('nav.dark')}</span>
               </>
             )}
           </button>
 
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest-600 text-white shadow-sm">
+          {/* Language Switcher: EN | हिंदी */}
+          <div
+            role="group"
+            aria-label={t('nav.switchLanguageLabel')}
+            title={t('nav.switchLanguageLabel')}
+            className="inline-flex items-center rounded-xl border border-slate-200 bg-canvas p-0.5 shadow-sm dark:border-slate-700 dark:bg-[#1B2923]"
+          >
+            <button
+              type="button"
+              onClick={() => setLanguage('en')}
+              aria-pressed={language === 'en'}
+              className={`rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
+                language === 'en'
+                  ? 'bg-forest-600 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-charcoal dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              EN
+            </button>
+            <span className="px-0.5 text-[11px] text-slate-300 dark:text-slate-600">|</span>
+            <button
+              type="button"
+              onClick={() => setLanguage('hi')}
+              aria-pressed={language === 'hi'}
+              className={`rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
+                language === 'hi'
+                  ? 'bg-forest-600 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-charcoal dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              हिंदी
+            </button>
+          </div>
+
+          <Link to="/" className="flex items-center gap-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-forest-600 text-white shadow-sm">
               <Sprout className="h-5 w-5" />
             </div>
             <div>
-              <span className="text-lg font-extrabold tracking-tight text-charcoal">
-                Food<span className="text-forest-600">Bridge</span>
+              <span className="text-base font-extrabold tracking-tight text-charcoal sm:text-lg">
+                {t('common.appNameFirst')}
+                <span className="text-forest-600">{t('common.appNameSecond')}</span>
               </span>
             </div>
           </Link>
 
           <span
-            className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold sm:inline-flex ${
+            className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold lg:inline-flex ${
               isLiveBackend
                 ? 'border-forest-200 bg-forest-50 text-forest-700'
                 : 'border-amber-200 bg-urgency-light text-urgency-dark'
             }`}
-            title={
-              isLiveBackend
-                ? 'Connected to live Supabase PostgreSQL & Auth'
-                : 'Running in interactive local Demo Mode (see SUPABASE_SETUP.md to connect backend)'
-            }
+            title={isLiveBackend ? t('nav.supabaseTitle') : t('nav.demoTitle')}
           >
             {isLiveBackend ? (
               <>
                 <Database className="h-3 w-3" />
-                Supabase Live
+                {t('nav.supabaseLive')}
               </>
             ) : (
               <>
                 <Sparkles className="h-3 w-3" />
-                Demo Mode
+                {t('nav.demoMode')}
               </>
             )}
           </span>
         </div>
 
         {/* Desktop Nav */}
-        <nav className="hidden items-center gap-6 md:flex">
+        <nav className="hidden items-center gap-5 md:flex">
           <NavLink
             to="/explore"
             className={({ isActive }) =>
-              `text-sm font-semibold transition-colors ${
+              `whitespace-nowrap text-sm font-semibold transition-colors ${
                 isActive ? 'text-forest-600' : 'text-slate-600 hover:text-charcoal'
               }`
             }
           >
-            Live Surplus Map
+            {t('nav.liveSurplusMap')}
           </NavLink>
 
-          {profile && dualRole ? (
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-canvas p-1 dark:border-slate-700 dark:bg-[#16221D]">
-              <NavLink
-                to="/dashboard/provider"
-                className={({ isActive }) =>
-                  `rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    isActive
-                      ? 'bg-forest-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
-                  }`
-                }
-              >
-                Provider
-              </NavLink>
-              <NavLink
-                to="/dashboard/volunteer"
-                className={({ isActive }) =>
-                  `rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    isActive
-                      ? 'bg-forest-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
-                  }`
-                }
-              >
-                Volunteer
-              </NavLink>
-            </div>
-          ) : (
-            profile && (
-              <NavLink
-                to={dashboardPath}
-                className={({ isActive }) =>
-                  `text-sm font-semibold transition-colors ${
-                    isActive ? 'text-forest-600' : 'text-slate-600 hover:text-charcoal'
-                  }`
-                }
-              >
-                {ROLE_META[profile.role]?.shortLabel} Dashboard
-              </NavLink>
-            )
+          {profile && (
+            <NavLink
+              to={dashboardPath}
+              className={({ isActive }) =>
+                `whitespace-nowrap text-sm font-semibold transition-colors ${
+                  isActive ? 'text-forest-600' : 'text-slate-600 hover:text-charcoal'
+                }`
+              }
+            >
+              {t('nav.roleDashboard', {
+                role: t(`roles.${profile.role}.shortLabel`),
+              })}
+            </NavLink>
           )}
 
           {!isLiveBackend && (
@@ -163,15 +169,15 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => setSwitcherOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-canvas px-3 py-1.5 text-xs font-semibold text-charcoal transition hover:border-forest-300"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-canvas px-3 py-1.5 text-xs font-semibold text-charcoal transition hover:border-forest-300"
               >
-                Switch Demo Role
+                {t('nav.switchDemoRole')}
                 <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
               </button>
               {switcherOpen && (
                 <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-elevated">
                   <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Instant Hackathon Personas
+                    {t('nav.instantPersonas')}
                   </div>
                   {demoPersonas.map((p) => (
                     <button
@@ -187,7 +193,7 @@ export function Navbar() {
                       <div>
                         <div className="font-semibold">{p.organization_name}</div>
                         <div className="text-[11px] text-slate-500">
-                          {ROLE_META[p.role]?.label}
+                          {t(`roles.${p.role}.label`)}
                         </div>
                       </div>
                       {profile?.id === p.id && (
@@ -205,7 +211,7 @@ export function Navbar() {
                     className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    Reset Demo Sample Data
+                    {t('nav.resetDemoData')}
                   </button>
                 </div>
               )}
@@ -227,18 +233,19 @@ export function Navbar() {
                 type="button"
                 onClick={handleSignOut}
                 className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-charcoal"
-                title="Sign out"
+                title={t('nav.signOut')}
+                aria-label={t('nav.signOut')}
               >
                 <LogOut className="h-4 w-4" />
               </button>
             </div>
           ) : (
             <div className="flex items-center gap-2.5">
-              <Link to="/auth" className="btn-secondary py-2">
-                Sign In
+              <Link to="/auth" className="btn-secondary whitespace-nowrap py-2">
+                {t('nav.signIn')}
               </Link>
-              <Link to="/auth?mode=signup" className="btn-primary py-2">
-                Get Started
+              <Link to="/auth?mode=signup" className="btn-primary whitespace-nowrap py-2">
+                {t('nav.getStarted')}
               </Link>
             </div>
           )}
@@ -249,7 +256,7 @@ export function Navbar() {
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
           className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 md:hidden"
-          aria-label="Toggle menu"
+          aria-label={t('nav.toggleMenu')}
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
@@ -264,35 +271,18 @@ export function Navbar() {
               onClick={() => setMobileOpen(false)}
               className="rounded-xl px-3 py-2 text-sm font-semibold text-charcoal hover:bg-slate-50"
             >
-              Live Surplus Map
+              {t('nav.liveSurplusMap')}
             </Link>
-            {profile && dualRole ? (
-              <>
-                <Link
-                  to="/dashboard/provider"
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-xl bg-forest-50 px-3 py-2 text-sm font-semibold text-forest-700"
-                >
-                  My Provider Dashboard
-                </Link>
-                <Link
-                  to="/dashboard/volunteer"
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-xl bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
-                >
-                  My Volunteer Dashboard
-                </Link>
-              </>
-            ) : (
-              profile && (
-                <Link
-                  to={dashboardPath}
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-xl bg-forest-50 px-3 py-2 text-sm font-semibold text-forest-700"
-                >
-                  {ROLE_META[profile.role]?.shortLabel} Dashboard
-                </Link>
-              )
+            {profile && (
+              <Link
+                to={dashboardPath}
+                onClick={() => setMobileOpen(false)}
+                className="rounded-xl bg-forest-50 px-3 py-2 text-sm font-semibold text-forest-700"
+              >
+                {t('nav.roleDashboard', {
+                  role: t(`roles.${profile.role}.shortLabel`),
+                })}
+              </Link>
             )}
             {profile && (
               <Link
@@ -300,14 +290,14 @@ export function Navbar() {
                 onClick={() => setMobileOpen(false)}
                 className="rounded-xl px-3 py-2 text-sm font-semibold text-charcoal hover:bg-slate-50"
               >
-                Profile & Organization
+                {t('nav.profileOrg')}
               </Link>
             )}
 
             {!isLiveBackend && (
               <div className="rounded-xl border border-slate-200 bg-canvas p-3">
                 <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Quick Demo Role Switch
+                  {t('nav.quickDemoSwitch')}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   {demoPersonas.map((p) => (
@@ -321,7 +311,7 @@ export function Navbar() {
                           : 'border-slate-200 bg-white text-charcoal'
                       }`}
                     >
-                      {ROLE_META[p.role]?.shortLabel}
+                      {t(`roles.${p.role}.shortLabel`)}
                     </button>
                   ))}
                 </div>
@@ -335,7 +325,7 @@ export function Navbar() {
                 className="btn-secondary w-full justify-center"
               >
                 <LogOut className="h-4 w-4" />
-                Sign Out
+                {t('nav.signOut')}
               </button>
             ) : (
               <div className="grid grid-cols-2 gap-2 pt-1">
@@ -344,14 +334,14 @@ export function Navbar() {
                   onClick={() => setMobileOpen(false)}
                   className="btn-secondary justify-center"
                 >
-                  Sign In
+                  {t('nav.signIn')}
                 </Link>
                 <Link
                   to="/auth?mode=signup"
                   onClick={() => setMobileOpen(false)}
                   className="btn-primary justify-center"
                 >
-                  Get Started
+                  {t('nav.getStarted')}
                 </Link>
               </div>
             )}

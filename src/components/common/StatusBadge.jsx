@@ -6,6 +6,7 @@ import {
   XCircle,
   ShieldCheck,
 } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 
 const STATUS_STYLES = {
   available: 'bg-forest-50 text-forest-700 border-forest-200',
@@ -28,27 +29,11 @@ const STATUS_STYLES = {
   verified: 'bg-forest-50 text-forest-700 border-forest-200',
 };
 
-const LABELS = {
-  available: 'Available',
-  requested: 'Requested',
-  reserved: 'Reserved',
-  in_transit: 'In Transit',
-  completed: 'Completed',
-  expired: 'Expired',
-  cancelled: 'Cancelled',
-  pending: 'Pending',
-  approved: 'Approved',
-  rejected: 'Declined',
-  awaiting_volunteer: 'Needs Volunteer',
-  claimed: 'Volunteer Claimed',
-  picked_up: 'En Route',
-  delivered: 'Delivered',
-  verified: 'Verified',
-};
-
 export function StatusBadge({ status, customLabel }) {
+  const { t } = useLanguage();
   const style = STATUS_STYLES[status] || 'bg-slate-100 text-slate-700 border-slate-200';
-  const label = customLabel || LABELS[status] || status;
+  const translated = t(`statuses.${status}`);
+  const label = customLabel || (translated !== `statuses.${status}` ? translated : status);
 
   let Icon = Clock;
   if (['available', 'approved', 'completed', 'delivered', 'verified', 'reserved'].includes(status)) {

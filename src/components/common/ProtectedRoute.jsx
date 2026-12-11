@@ -1,15 +1,17 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { ROLE_META, hasCapability } from '../../utils/formatters';
+import { useLanguage } from '../../context/LanguageContext';
+import { ROLE_META } from '../../utils/formatters';
 
 export function ProtectedRoute({ allowedRoles = [], children }) {
   const { profile, loading } = useAuth();
+  const { t } = useLanguage();
 
   if (loading) {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-7xl items-center justify-center px-4">
         <div className="text-sm font-semibold text-slate-500">
-          Loading FoodBridge workspace...
+          {t('common.loadingWorkspace')}
         </div>
       </div>
     );

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
 import { ROLE_META } from '../utils/formatters';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
@@ -26,6 +27,7 @@ export function AuthPage() {
 
   const { profile, isLiveBackend, signIn, signUp, signInAsDemoPersona } = useAuth();
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState(initialMode);
@@ -76,7 +78,7 @@ export function AuthPage() {
       return;
     }
     if (isLiveBackend && !captchaToken) {
-      setError('Please complete the captcha');
+      setError(t('auth.completeCaptchaError'));
       return;
     }
     setSubmitting(true);
@@ -94,16 +96,14 @@ export function AuthPage() {
       } else {
         const res = await signUp(form, captchaToken);
         if (res.needsEmailConfirmation) {
-          setNotice(
-            'Account created! Check your inbox to confirm your email address, then sign in.'
-          );
+          setNotice(t('auth.confirmEmailNotice'));
           setMode('signin');
         } else if (res.profile) {
           navigate(ROLE_META[res.profile.role]?.dashboardPath || '/');
         }
       }
     } catch (err) {
-      setError(err.message || 'Authentication failed. Please check your details.');
+      setError(err.message || t('auth.authFailedError'));
     } finally {
       captchaRef.current?.resetCaptcha();
       setCaptchaToken('');
@@ -129,12 +129,10 @@ export function AuthPage() {
               </div>
               <div>
                 <h1 className="text-xl font-extrabold text-charcoal">
-                  {mode === 'signin' ? 'Sign in to FoodBridge' : 'Create Partner Account'}
+                  {mode === 'signin' ? t('auth.signInHeading') : t('auth.signUpHeading')}
                 </h1>
                 <p className="text-xs text-slate-500">
-                  {isLiveBackend
-                    ? 'Authenticated via Supabase Auth & Row Level Security'
-                    : 'Running in Local Demo Mode — no external setup required'}
+                  {isLiveBackend ? t('auth.liveSubheading') : t('auth.demoSubheading')}
                 </p>
               </div>
             </div>
@@ -154,7 +152,7 @@ export function AuthPage() {
                     : 'text-slate-500 hover:text-charcoal'
                 }`}
               >
-                Sign In
+                {t('auth.signInTab')}
               </button>
               <button
                 type="button"
@@ -170,7 +168,7 @@ export function AuthPage() {
                     : 'text-slate-500 hover:text-charcoal'
                 }`}
               >
-                Register Organization
+                {t('auth.registerTab')}
               </button>
             </div>
 
@@ -192,7 +190,7 @@ export function AuthPage() {
               {mode === 'signup' && (
                 <div>
                   <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Select Your Role
+                    {t('auth.selectRole')}
                   </label>
                   <div className="grid gap-2.5 sm:grid-cols-3">
                     {['provider', 'ngo', 'volunteer'].map((r) => (
@@ -207,14 +205,14 @@ export function AuthPage() {
                         }`}
                       >
                         <div className="text-xs font-bold text-charcoal">
-                          {ROLE_META[r].label}
+                          {t(`roles.${r}.label`)}
                         </div>
                         <div className="mt-0.5 text-[11px] leading-snug text-slate-500">
                           {r === 'provider'
-                            ? 'Share surplus food'
+                            ? t('auth.roleCardProviderSub')
                             : r === 'ngo'
-                            ? 'Request meals'
-                            : 'Deliver pickups'}
+                            ? t('auth.roleCardNgoSub')
+                            : t('auth.roleCardVolunteerSub')}
                         </div>
                       </button>
                     ))}
@@ -225,7 +223,7 @@ export function AuthPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className={mode === 'signin' ? 'sm:col-span-2' : ''}>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    Email Address
+                    {t('auth.emailLabel')}
                   </label>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -234,7 +232,7 @@ export function AuthPage() {
                       required
                       value={form.email}
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
-                      placeholder="you@organization.org"
+                      placeholder={t('auth.emailPlaceholder')}
                       className="input-field pl-10"
                     />
                   </div>
@@ -242,7 +240,7 @@ export function AuthPage() {
 
                 <div className={mode === 'signin' ? 'sm:col-span-2' : ''}>
                   <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                    Password
+                    {t('auth.passwordLabel')}
                   </label>
                   <div className="relative">
                     <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -264,7 +262,7 @@ export function AuthPage() {
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                        Contact Full Name
+                        {t('auth.fullNameLabel')}
                       </label>
                       <div className="relative">
                         <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -273,7 +271,7 @@ export function AuthPage() {
                           required
                           value={form.full_name}
                           onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                          placeholder="Ananya Deshmukh"
+                          placeholder={t('auth.fullNamePlaceholder')}
                           className="input-field pl-10"
                         />
                       </div>
@@ -282,8 +280,8 @@ export function AuthPage() {
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-charcoal">
                         {form.role === 'volunteer'
-                          ? 'Vehicle / Fleet Label'
-                          : 'Organization Name'}
+                          ? t('auth.vehicleLabel')
+                          : t('auth.orgNameLabel')}
                       </label>
                       <div className="relative">
                         <Building2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -296,10 +294,10 @@ export function AuthPage() {
                           }
                           placeholder={
                             form.role === 'provider'
-                              ? 'GreenLeaf Bistro'
+                              ? t('auth.orgPlaceholderProvider')
                               : form.role === 'ngo'
-                              ? 'HopeHaven Shelter'
-                              : 'EV Scooter / Van'
+                              ? t('auth.orgPlaceholderNgo')
+                              : t('auth.orgPlaceholderVolunteer')
                           }
                           className="input-field pl-10"
                         />
@@ -311,10 +309,10 @@ export function AuthPage() {
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-charcoal">
                         {form.role === 'provider'
-                          ? 'FSSAI / License ID (Optional)'
+? t('auth.fssaiIdLabel')
                           : form.role === 'ngo'
-                          ? 'NGO Registration ID'
-                          : 'Driver / Volunteer ID (Optional)'}
+                          ? t('auth.ngoIdLabel')
+                          : t('auth.volunteerIdLabel')}
                       </label>
                       <div className="relative">
                         <FileBadge2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -339,7 +337,7 @@ export function AuthPage() {
 
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                        Phone Number
+                        {t('auth.phoneLabel')}
                       </label>
                       <div className="relative">
                         <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -357,7 +355,7 @@ export function AuthPage() {
 
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                      Pin &amp; Search Organization Location
+                      {t('auth.pinLocationLabel')}
                     </label>
                     <FoodBridgeMap
                       mode="picker"
@@ -381,14 +379,14 @@ export function AuthPage() {
 
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                      Street Address / Locality (editable)
+                      {t('auth.addressLabel')}
                     </label>
                     <input
                       type="text"
                       required
                       value={form.address}
                       onChange={(e) => setForm({ ...form, address: e.target.value })}
-                      placeholder="100 Feet Road, Indiranagar, Bengaluru"
+                      placeholder={t('auth.addressPlaceholder')}
                       className="input-field"
                     />
                   </div>
@@ -415,10 +413,10 @@ export function AuthPage() {
                 className="btn-primary w-full justify-center py-3"
               >
                 {submitting
-                  ? 'Please wait...'
+                  ? t('common.pleaseWait')
                   : mode === 'signin'
-                  ? 'Sign In'
-                  : 'Create Account'}
+                  ? t('auth.signInTab')
+                  : t('auth.createAccount')}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
@@ -431,15 +429,13 @@ export function AuthPage() {
             <div className="card border-amber-200/80 bg-white p-6">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-urgency-light px-2.5 py-1 text-[11px] font-bold text-urgency-dark">
                 <Sparkles className="h-3.5 w-3.5" />
-                Hackathon Demo Mode Active
+                {t('auth.demoBadge')}
               </div>
               <h2 className="mt-3 text-lg font-extrabold text-charcoal">
-                Instant 1-Click Persona Login
+                {t('auth.demoHeading')}
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                Supabase environment variables are not configured yet, so FoodBridge is
-                running with a local persistent demo database. Click any role below to test
-                the full workflow immediately:
+                {t('auth.demoDesc')}
               </p>
 
               <div className="mt-4 space-y-2.5">
@@ -452,7 +448,7 @@ export function AuthPage() {
                   >
                     <div>
                       <div className="text-xs font-bold text-forest-700">
-                        {ROLE_META[p.role]?.label}
+                        {t(`roles.${p.role}.label`)}
                       </div>
                       <div className="text-sm font-bold text-charcoal">
                         {p.organization_name}
@@ -467,22 +463,20 @@ export function AuthPage() {
           ) : (
             <div className="card p-6">
               <h2 className="text-lg font-extrabold text-charcoal">
-                Connected to Live Supabase
+                {t('auth.liveHeading')}
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                Your session, organization verification status, listings, requests, and
-                food images are backed by Supabase Auth, PostgreSQL Row Level Security, and
-                Supabase Storage.
+                {t('auth.liveDesc')}
               </p>
             </div>
           )}
 
           <div className="card bg-forest-900 p-6 text-white">
-            <h3 className="text-base font-bold">Trust & Food Safety Verification</h3>
+            <h3 className="text-base font-bold">{t('auth.trustTitle')}</h3>
             <ul className="mt-3 space-y-2.5 text-xs text-forest-100">
-              <li>• Food Providers & NGOs undergo Admin verification before transacting.</li>
-              <li>• Every batch carries an expiry countdown and dietary allergen tags.</li>
-              <li>• Volunteer handoffs are logged end-to-end for full auditability.</li>
+              <li>{t('auth.trustBullet1')}</li>
+              <li>{t('auth.trustBullet2')}</li>
+              <li>{t('auth.trustBullet3')}</li>
             </ul>
           </div>
         </div>

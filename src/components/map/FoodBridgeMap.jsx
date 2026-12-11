@@ -45,6 +45,7 @@ import {
   createRouteEndpointIcon,
   createSavedHomeIcon,
 } from './mapIcons';
+import { useLanguage } from '../../context/LanguageContext';
 
 const DEFAULT_CENTER = [12.9716, 77.5946]; // Bengaluru fallback when no coordinates are set
 
@@ -227,6 +228,7 @@ export function FoodBridgeMap({
   onSearchAreaSelect = null,
   onSelectListing = null,
 }) {
+  const { t } = useLanguage();
   const [tileMode, setTileMode] = useState(
     HAS_CARTO_OR_CUSTOM_TILE ? 'voyager' : 'osm'
   );
@@ -763,17 +765,17 @@ export function FoodBridgeMap({
               {locating ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Locating...
+                  {t('map.locating')}
                 </>
               ) : gpsLocation ? (
                 <>
                   <RefreshCw className="h-3.5 w-3.5" />
-                  Refresh My Location
+                  {t('map.refreshLocation')}
                 </>
               ) : (
                 <>
                   <LocateFixed className="h-3.5 w-3.5" />
-                  Use My Current Location
+                  {t('map.useCurrentLocation')}
                 </>
               )}
             </button>
@@ -860,14 +862,14 @@ export function FoodBridgeMap({
                 <Popup>
                   <div className="min-w-[180px] space-y-1">
                     <div className="text-xs font-extrabold text-sky-700">
-                      Your Current Location
+                      {t('map.yourCurrentLocation')}
                     </div>
                     {resolvedInfo?.fullAddress && (
                       <div className="text-[11px] text-slate-600">{resolvedInfo.fullAddress}</div>
                     )}
                     {gpsLocation.accuracy && (
                       <div className="text-[10px] font-medium text-slate-400">
-                        Accuracy: ~{gpsLocation.accuracy} m
+                        {t('map.accuracyMeters', { m: gpsLocation.accuracy })}
                       </div>
                     )}
                   </div>
@@ -887,7 +889,7 @@ export function FoodBridgeMap({
                 <Popup>
                   <div className="min-w-[170px] space-y-1">
                     <div className="text-xs font-extrabold text-charcoal">
-                      {userLocation.label || 'Saved Location'}
+                      {userLocation.label || t('map.savedLocation')}
                     </div>
                     {userLocation.address && (
                       <div className="text-[11px] text-slate-500">{userLocation.address}</div>
@@ -914,7 +916,7 @@ export function FoodBridgeMap({
               <Popup>
                 <div className="min-w-[190px] space-y-1">
                   <div className="text-xs font-extrabold text-forest-700">
-                    Selected Pin Location
+                    {t('map.selectedPinLocation')}
                   </div>
                   <div className="text-[11px] text-slate-600">
                     {resolvedInfo?.fullAddress ||
@@ -922,7 +924,7 @@ export function FoodBridgeMap({
                       formatCoordinates(pickerCoords.lat, pickerCoords.lng)}
                   </div>
                   <div className="text-[10px] text-slate-400">
-                    Drag pin or click map to fine-tune
+                    {t('map.dragPinHint')}
                   </div>
                 </div>
               </Popup>
@@ -970,7 +972,7 @@ export function FoodBridgeMap({
                   <Popup>
                     <div className="min-w-[190px] space-y-1.5">
                       <div className="text-[10px] font-extrabold uppercase tracking-wider text-forest-700">
-                        Pickup Point
+                        {t('map.pickupPoint')}
                       </div>
                       <div className="text-xs font-bold text-charcoal">
                         {routePair.pickup.label}
@@ -989,7 +991,7 @@ export function FoodBridgeMap({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-[11px] font-bold text-forest-700 hover:underline"
                       >
-                        Directions <ExternalLink className="h-3 w-3" />
+                        {t('common.directions')} <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
                   </Popup>
@@ -1009,7 +1011,7 @@ export function FoodBridgeMap({
                   <Popup>
                     <div className="min-w-[190px] space-y-1.5">
                       <div className="text-[10px] font-extrabold uppercase tracking-wider text-sky-700">
-                        Drop-off Destination
+                        {t('map.dropoffDestination')}
                       </div>
                       <div className="text-xs font-bold text-charcoal">
                         {routePair.dropoff.label}
@@ -1028,7 +1030,7 @@ export function FoodBridgeMap({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:underline"
                       >
-                        Directions <ExternalLink className="h-3 w-3" />
+                        {t('common.directions')} <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
                   </Popup>
@@ -1040,7 +1042,7 @@ export function FoodBridgeMap({
           {mode === 'browse' &&
             listings.map((item) => {
               if (!isValidCoordinates(item.latitude, item.longitude)) return null;
-              const urgency = getUrgencyMeta(item.expires_at);
+              const urgency = getUrgencyMeta(item.expires_at, t);
               const isHighlighted = highlightedListingId === item.id;
               const distKm = distanceReference
                 ? calculateDistanceKm(
@@ -1053,7 +1055,7 @@ export function FoodBridgeMap({
 
               const pinIcon = createFoodListingIcon({
                 color: urgency.markerColor,
-                label: `${item.servings_estimate} meals`,
+                label: t('common.mealsCount', { count: item.servings_estimate }),
                 highlighted: isHighlighted,
               });
 
@@ -1086,9 +1088,9 @@ export function FoodBridgeMap({
                           {item.title}
                         </div>
                         <div className="mt-0.5 text-xs font-medium text-slate-600">
-                          {item.provider?.organization_name || 'Food Provider'} &middot;{' '}
+                          {item.provider?.organization_name || t('common.foodProvider')} &middot;{' '}
                           <span className="font-bold text-forest-700">
-                            {item.servings_estimate} servings
+                            {t('common.servingsCount', { count: item.servings_estimate })}
                           </span>
                         </div>
                       </div>
@@ -1110,7 +1112,7 @@ export function FoodBridgeMap({
                             onClick={() => onSelectListing(item)}
                             className="flex-1 rounded-lg bg-forest-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-forest-700"
                           >
-                            Request Food
+                            {t('map.requestFood')}
                           </button>
                         )}
                         <a
@@ -1120,7 +1122,7 @@ export function FoodBridgeMap({
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-charcoal hover:bg-slate-50"
                         >
                           <Navigation className="h-3 w-3 text-forest-600" />
-                          Directions
+                          {t('common.directions')}
                         </a>
                       </div>
                     </div>
@@ -1145,7 +1147,7 @@ export function FoodBridgeMap({
                     : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                {provider.label}
+                {provider.id === 'voyager' ? t('map.cleanTile') : t('map.streetsTile')}
               </button>
             ))}
           </div>
@@ -1155,9 +1157,9 @@ export function FoodBridgeMap({
         {mode === 'route' && routeMetrics && (
           <div className="absolute left-3 top-3 z-[500] inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-bold text-charcoal shadow-md backdrop-blur-sm">
             <Navigation className="h-3.5 w-3.5 text-forest-600" />
-            <span>{routeMetrics.km} km</span>
+            <span>{routeMetrics.km} {t('common.km')}</span>
             <span className="text-slate-300">&bull;</span>
-            <span className="text-forest-700">~{routeMetrics.mins} min drive</span>
+            <span className="text-forest-700">{t('map.minDrive', { mins: routeMetrics.mins })}</span>
           </div>
         )}
       </div>
@@ -1172,13 +1174,13 @@ export function FoodBridgeMap({
                 {resolvingAddress ? (
                   <span className="inline-flex items-center gap-1.5 font-medium text-slate-500">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    Looking up address...
+                    {t('map.lookingUpAddress')}
                   </span>
                 ) : (
                   <span className="font-semibold text-charcoal">
                     {resolvedInfo?.fullAddress ||
                       address ||
-                      'Click on the map or drag the pin to select a location'}
+                      t('map.clickMapHint')}
                   </span>
                 )}
               </div>
@@ -1186,7 +1188,7 @@ export function FoodBridgeMap({
             <span className="shrink-0 rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200 dark:bg-[#15201B] dark:text-slate-300 dark:ring-slate-700">
               {pickerCoords
                 ? formatCoordinates(pickerCoords.lat, pickerCoords.lng)
-                : 'No pin selected'}
+                : t('map.noPinSelected')}
             </span>
           </div>
 
@@ -1194,7 +1196,7 @@ export function FoodBridgeMap({
             <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
               <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 <Sparkles className="h-3 w-3 text-forest-600" />
-                Nearby:
+                {t('map.nearby')}
               </span>
               {nearbyPlaces.map((place) => (
                 <button

@@ -14,12 +14,14 @@ import {
 } from 'lucide-react';
 import { dataService } from '../services/dataService';
 import { useAuth } from '../context/AuthContext';
-import { getUrgencyMeta, ROLE_META, isDualRoleUser } from '../utils/formatters';
+import { useLanguage } from '../context/LanguageContext';
+import { getUrgencyMeta, ROLE_META } from '../utils/formatters';
 import { FoodImage } from '../components/common/FoodImage';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function LandingPage() {
   const { profile, isLiveBackend, signInAsDemoPersona } = useAuth();
+  const { t } = useLanguage();
   const [stats, setStats] = useState(null);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -59,58 +61,40 @@ export function LandingPage() {
           <div className="lg:col-span-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-forest-200 bg-forest-50 px-3 py-1 text-xs font-bold text-forest-700">
               <Leaf className="h-3.5 w-3.5" />
-              Hyperlocal Surplus Food Redistribution
+              {t('landing.badge')}
             </div>
 
             <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-charcoal sm:text-5xl">
-              Rescue surplus food.{' '}
-              <span className="text-forest-600">Connect communities.</span> Reduce waste.
+              {t('landing.heroTitleStart')}{' '}
+              <span className="text-forest-600">{t('landing.heroTitleHighlight')}</span>{' '}
+              {t('landing.heroTitleEnd')}
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-              FoodBridge pairs restaurants, hostels, and event caterers with verified local
-              NGOs and volunteer couriers—turning time-sensitive surplus into safe meals in
-              minutes.
+              {t('landing.heroSubtitle')}
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               {profile ? (
-                isDualRoleUser(profile) ? (
-                  <>
-                    <Link
-                      to="/dashboard/provider"
-                      className="btn-primary px-5 py-3 text-sm"
-                    >
-                      Provider Dashboard
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                    <Link
-                      to="/dashboard/volunteer"
-                      className="btn-secondary px-5 py-3 text-sm"
-                    >
-                      Volunteer Dashboard
-                      <Truck className="h-4 w-4 text-forest-600" />
-                    </Link>
-                  </>
-                ) : (
-                  <Link
-                    to={ROLE_META[profile.role]?.dashboardPath || '/explore'}
-                    className="btn-primary px-5 py-3 text-sm"
-                  >
-                    Open {ROLE_META[profile.role]?.shortLabel} Dashboard
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                )
+                <Link
+                  to={ROLE_META[profile.role]?.dashboardPath || '/explore'}
+                  className="btn-primary px-5 py-3 text-sm"
+                >
+                  {t('landing.openDashboard', {
+                    role: t(`roles.${profile.role}.shortLabel`),
+                  })}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
               ) : (
                 <Link to="/auth?mode=signup" className="btn-primary px-5 py-3 text-sm">
-                  Join FoodBridge
+                  {t('landing.joinFoodBridge')}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               )}
 
               <Link to="/explore" className="btn-secondary px-5 py-3 text-sm">
                 <MapPin className="h-4 w-4 text-forest-600" />
-                Explore Live Surplus Map
+                {t('landing.exploreLiveMap')}
               </Link>
             </div>
 
@@ -118,7 +102,7 @@ export function LandingPage() {
               <div className="mt-8 rounded-2xl border border-slate-200 bg-canvas p-4">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                   <Sparkles className="h-3.5 w-3.5 text-forest-600" />
-                  Try Interactive Demo Immediately (1-Click Role Access)
+                  {t('landing.tryDemoHeading')}
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <button
@@ -126,9 +110,9 @@ export function LandingPage() {
                     onClick={() => handleQuickDemo('demo-provider-1', 'provider')}
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs font-semibold text-charcoal transition hover:border-forest-500 hover:bg-forest-50/60"
                   >
-                    Provider
+                    {t('roles.provider.shortLabel')}
                     <span className="block text-[10px] font-normal text-slate-500">
-                      List & Approve
+                      {t('landing.demoProviderSub')}
                     </span>
                   </button>
                   <button
@@ -136,9 +120,9 @@ export function LandingPage() {
                     onClick={() => handleQuickDemo('demo-ngo-1', 'ngo')}
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs font-semibold text-charcoal transition hover:border-forest-500 hover:bg-forest-50/60"
                   >
-                    NGO / Shelter
+                    {t('roles.ngo.label')}
                     <span className="block text-[10px] font-normal text-slate-500">
-                      Discover & Request
+                      {t('landing.demoNgoSub')}
                     </span>
                   </button>
                   <button
@@ -146,9 +130,9 @@ export function LandingPage() {
                     onClick={() => handleQuickDemo('demo-volunteer-1', 'volunteer')}
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs font-semibold text-charcoal transition hover:border-forest-500 hover:bg-forest-50/60"
                   >
-                    Volunteer
+                    {t('roles.volunteer.shortLabel')}
                     <span className="block text-[10px] font-normal text-slate-500">
-                      Pickup & Deliver
+                      {t('landing.demoVolunteerSub')}
                     </span>
                   </button>
                   <button
@@ -156,9 +140,9 @@ export function LandingPage() {
                     onClick={() => handleQuickDemo('demo-admin-1', 'admin')}
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs font-semibold text-charcoal transition hover:border-forest-500 hover:bg-forest-50/60"
                   >
-                    Admin
+                    {t('roles.admin.shortLabel')}
                     <span className="block text-[10px] font-normal text-slate-500">
-                      Verify & Monitor
+                      {t('landing.demoAdminSub')}
                     </span>
                   </button>
                 </div>
@@ -172,17 +156,17 @@ export function LandingPage() {
               <div className="mb-3 flex items-center justify-between px-2 pt-1">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-                    Live Redistribution Network
+                    {t('landing.liveNetworkLabel')}
                   </p>
                   <p className="text-sm font-bold text-charcoal">
-                    {listings.length} active surplus batches nearby
+                    {t('landing.activeBatchesNearby', { count: listings.length })}
                   </p>
                 </div>
                 <Link
                   to="/explore"
                   className="text-xs font-semibold text-forest-600 hover:underline"
                 >
-                  Full map &rarr;
+                  {t('landing.fullMapLink')}
                 </Link>
               </div>
               <FoodBridgeMap
@@ -202,41 +186,44 @@ export function LandingPage() {
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <div className="card p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Meals Rescued
+              {t('landing.mealsRescued')}
             </p>
             <p className="mt-1.5 text-3xl font-extrabold text-forest-600">
               {loading ? '—' : stats?.totalMealsRescued.toLocaleString()}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Verified community handoffs</p>
+            <p className="mt-1 text-xs text-slate-500">{t('landing.verifiedHandoffs')}</p>
           </div>
           <div className="card p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Active Batches
+              {t('landing.activeBatches')}
             </p>
             <p className="mt-1.5 text-3xl font-extrabold text-charcoal">
               {loading ? '—' : stats?.activeListingsCount}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Ready for immediate pickup</p>
+            <p className="mt-1 text-xs text-slate-500">{t('landing.readyForPickup')}</p>
           </div>
           <div className="card p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Verified Partners
+              {t('landing.verifiedPartners')}
             </p>
             <p className="mt-1.5 text-3xl font-extrabold text-charcoal">
               {loading ? '—' : (stats?.verifiedNgos || 0) + (stats?.verifiedProviders || 0)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              {stats?.verifiedProviders || 0} providers &middot; {stats?.verifiedNgos || 0} NGOs
+              {t('landing.partnersBreakdown', {
+                providers: stats?.verifiedProviders || 0,
+                ngos: stats?.verifiedNgos || 0,
+              })}
             </p>
           </div>
           <div className="card p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              CO₂ Prevented
+              {t('landing.co2Prevented')}
             </p>
             <p className="mt-1.5 text-3xl font-extrabold text-forest-600">
-              {loading ? '—' : `${stats?.co2PreventedKg.toLocaleString()} kg`}
+              {loading ? '—' : `${stats?.co2PreventedKg.toLocaleString()} ${t('common.km') === 'km' ? 'kg' : 'किग्रा'}`}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Diverted from landfill methane</p>
+            <p className="mt-1 text-xs text-slate-500">{t('landing.divertedFromLandfill')}</p>
           </div>
         </div>
       </section>
@@ -246,20 +233,20 @@ export function LandingPage() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-2xl font-extrabold tracking-tight text-charcoal">
-              Available Surplus Near You
+              {t('landing.availableNearYou')}
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Time-sensitive batches prioritized by pickup deadline so fresh food never spoils.
+              {t('landing.availableNearYouSub')}
             </p>
           </div>
           <Link to="/explore" className="text-sm font-semibold text-forest-600 hover:underline">
-            View all listings &rarr;
+            {t('landing.viewAllListings')}
           </Link>
         </div>
 
         <div className="mt-6 grid gap-6 md:grid-cols-3">
           {featuredListings.map((item) => {
-            const urgency = getUrgencyMeta(item.expires_at);
+            const urgency = getUrgencyMeta(item.expires_at, t);
             return (
               <div key={item.id} className="card flex flex-col overflow-hidden transition hover:shadow-elevated">
                 <div className="relative">
@@ -273,8 +260,8 @@ export function LandingPage() {
                 </div>
                 <div className="flex flex-1 flex-col p-5">
                   <div className="flex items-center justify-between text-xs font-semibold text-forest-600">
-                    <span>{item.category}</span>
-                    <span>{item.servings_estimate} servings</span>
+                    <span>{t(`categories.${item.category}`) !== `categories.${item.category}` ? t(`categories.${item.category}`) : item.category}</span>
+                    <span>{t('common.servingsCount', { count: item.servings_estimate })}</span>
                   </div>
                   <h3 className="mt-1.5 line-clamp-2 text-base font-bold text-charcoal">
                     {item.title}
@@ -290,7 +277,7 @@ export function LandingPage() {
                       to="/explore"
                       className="btn-secondary mt-4 w-full justify-center py-2 text-xs"
                     >
-                      Inspect & Request
+                      {t('landing.inspectAndRequest')}
                     </Link>
                   </div>
                 </div>
@@ -305,10 +292,10 @@ export function LandingPage() {
         <div className="rounded-3xl border border-slate-200 bg-white p-8 sm:p-10">
           <div className="max-w-2xl">
             <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-              End-to-End Rescue Workflow
+              {t('landing.workflowLabel')}
             </p>
             <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-charcoal">
-              Built for speed, accountability, and food safety
+              {t('landing.workflowHeading')}
             </h2>
           </div>
 
@@ -317,26 +304,26 @@ export function LandingPage() {
               {
                 icon: UtensilsCrossed,
                 step: '01',
-                title: 'Providers Post Surplus',
-                desc: 'Kitchens upload food photos, dietary tags, serving counts, and pickup deadlines in under 60 seconds.',
+                title: t('landing.step1Title'),
+                desc: t('landing.step1Desc'),
               },
               {
                 icon: Building2,
                 step: '02',
-                title: 'Verified NGOs Request',
-                desc: 'Shelters browse nearby batches by distance and urgency, then submit portion and delivery requests.',
+                title: t('landing.step2Title'),
+                desc: t('landing.step2Desc'),
               },
               {
                 icon: CheckCircle2,
                 step: '03',
-                title: 'Providers Approve',
-                desc: 'Providers review NGO credentials and confirm a single handoff, automatically reserving the food.',
+                title: t('landing.step3Title'),
+                desc: t('landing.step3Desc'),
               },
               {
                 icon: Truck,
                 step: '04',
-                title: 'Volunteers Deliver',
-                desc: 'Community drivers claim approved pickups, navigate provider-to-NGO routes, and confirm delivery.',
+                title: t('landing.step4Title'),
+                desc: t('landing.step4Desc'),
               },
             ].map((item) => (
               <div key={item.step} className="rounded-2xl border border-slate-100 bg-canvas p-5">
@@ -355,10 +342,10 @@ export function LandingPage() {
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-6">
             <div className="flex items-center gap-2.5 text-xs font-medium text-slate-600">
               <ShieldCheck className="h-4 w-4 text-forest-600" />
-              Admin verification & PostgreSQL Row Level Security protect every food handoff.
+              {t('landing.trustNote')}
             </div>
             <Link to="/auth?mode=signup" className="btn-primary text-xs">
-              Register Your Organization
+              {t('landing.registerOrg')}
             </Link>
           </div>
         </div>

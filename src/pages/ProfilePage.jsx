@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck, Save, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
 import {
   ROLE_META,
@@ -13,6 +14,7 @@ import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function ProfilePage() {
   const { profile, refreshProfile } = useAuth();
+  const { t } = useLanguage();
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -49,9 +51,9 @@ export function ProfilePage() {
     try {
       await dataService.updateProfile(profile.id, form);
       await refreshProfile();
-      setSavedMsg('Profile and location updated successfully.');
+      setSavedMsg(t('profile.savedSuccess'));
     } catch (err) {
-      setErrorMsg(err.message || 'Could not save profile changes.');
+      setErrorMsg(err.message || t('profile.saveError'));
     } finally {
       setSaving(false);
     }
@@ -67,13 +69,13 @@ export function ProfilePage() {
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-              Primary Role: {ROLE_META[profile.role]?.label}
+              {t(`roles.${profile.role}.label`)}
             </p>
             <h1 className="mt-1 text-2xl font-extrabold text-charcoal">
               {profile.organization_name || profile.full_name}
             </h1>
             <p className="mt-1 text-xs text-slate-500">
-              {profile.email} &middot; ID: {profile.registration_number || 'Not provided'}
+              {profile.email} &middot; {t('profile.idLabel')}: {profile.registration_number || t('profile.notProvided')}
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-semibold text-slate-500">
@@ -110,7 +112,7 @@ export function ProfilePage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                Contact Name
+                {t('profile.contactName')}
               </label>
               <input
                 type="text"
@@ -122,7 +124,7 @@ export function ProfilePage() {
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                Organization / Fleet Name
+                {t('profile.orgFleetName')}
               </label>
               <input
                 type="text"
@@ -136,7 +138,7 @@ export function ProfilePage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                Phone Number
+                {t('profile.phoneNumber')}
               </label>
               <input
                 type="text"
@@ -147,13 +149,13 @@ export function ProfilePage() {
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-                Capacity / Logistics Notes
+                {t('profile.capacityNotes')}
               </label>
               <input
                 type="text"
                 value={form.capacity_note}
                 onChange={(e) => setForm({ ...form, capacity_note: e.target.value })}
-                placeholder="Cold storage, daily meals served, vehicle size..."
+                placeholder={t('profile.capacityPlaceholder')}
                 className="input-field"
               />
             </div>
@@ -161,7 +163,7 @@ export function ProfilePage() {
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-              Organization Map Location
+              {t('profile.orgMapLocation')}
             </label>
             <FoodBridgeMap
               mode="picker"
@@ -185,14 +187,14 @@ export function ProfilePage() {
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-charcoal">
-              Address (editable)
+              {t('profile.addressEditable')}
             </label>
             <input
               type="text"
               required
               value={form.address}
               onChange={(e) => setForm({ ...form, address: e.target.value })}
-              placeholder="Street, building, landmark, city"
+              placeholder={t('profile.addressPlaceholder')}
               className="input-field"
             />
           </div>
@@ -200,11 +202,11 @@ export function ProfilePage() {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
               <ShieldCheck className="h-4 w-4 text-forest-600" />
-              Role &amp; verification status are governed by Admin policy.
+              {t('profile.governanceNote')}
             </span>
             <button type="submit" disabled={saving} className="btn-primary">
               <Save className="h-4 w-4" />
-              {saving ? 'Saving...' : 'Save Changes'}
+              {saving ? t('common.saving') : t('common.saveChanges')}
             </button>
           </div>
         </form>

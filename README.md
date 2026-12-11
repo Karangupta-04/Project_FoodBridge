@@ -10,10 +10,13 @@ FoodBridge is a hyperlocal food redistribution web application connecting food p
   - Runs out-of-the-box in **Interactive Demo Mode** (persisted in `localStorage`) with realistic sample organizations, surplus batches, requests, and deliveries—plus a 1-click **Switch Demo Role** menu for hackathon demos.
   - Switches automatically to **Supabase Live Mode** (Auth, PostgreSQL, Row Level Security, Storage) as soon as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured.
 - **Role-Based Workflows:**
-  - **Food Providers:** Publish surplus batches with food photos, dietary tags, serving counts, urgency/expiry window, and interactive Leaflet map pins; review and accept/decline NGO requests.
-  - **NGOs / Shelters:** Discover nearby surplus via list or **Leaflet + OpenStreetMap** map view, filter by category/dietary/urgency, submit requests (volunteer delivery or self-pickup), and track delivery status.
-  - **Rescue Volunteers:** Browse approved pickup missions, inspect Provider → NGO route polylines on OpenStreetMap, claim pickups, and advance status (`Claimed` → `Picked Up` → `Delivered`).
+  - **Food Providers:** Publish surplus batches with optional uploaded food photos (no default stock image is attached), dietary tags, serving counts, urgency/expiry window, and interactive Leaflet map pins; review and accept/decline NGO requests.
+  - **NGOs / Shelters:** Discover nearby surplus via list or **Leaflet + OpenStreetMap** map view, filter by category/dietary/urgency, submit requests (Riding Savior delivery or self-pickup), and track delivery status.
+  - **Riding Saviors:** Browse approved pickup missions, inspect Provider → NGO route polylines on OpenStreetMap, claim pickups, and advance status (`Claimed` → `Picked Up` → `Delivered`).
   - **Administrators:** Verify or reject registered organizations (`pending` → `verified`), monitor all platform listings, inspect category analytics, and review live activity logs.
+- **Additional UX Features:**
+  - **Dark / Light Theme Toggle** (`ThemeContext.jsx`, persisted in `localStorage`) and **English ↔ हिंदी Language Switcher** (`LanguageContext.jsx` + `src/i18n/translations.js` with `Noto Sans Devanagari` typography) in the top-left navbar.
+  - **AI Project Memory:** See [`PROJECT_CONTEXT.md`](./PROJECT_CONTEXT.md) (authoritative handover document) and [`AGENTS.md`](./AGENTS.md).
 
 ## Tech Stack
 

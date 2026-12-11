@@ -1035,7 +1035,7 @@ export const dataService = {
       throw new Error('You cannot accept a delivery assignment for your own food listing.');
     }
     if (db.deliveries[idx].volunteer_id) {
-      throw new Error('This pickup has already been claimed by another volunteer.');
+      throw new Error('This pickup has already been claimed by another Riding Savior.');
     }
     db.deliveries[idx] = {
       ...db.deliveries[idx],

@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
 import {
   calculateDistanceKm,
@@ -28,6 +29,7 @@ import { RequestFoodModal } from '../components/ngo/RequestFoodModal';
 
 export function NgoDashboard() {
   const { profile } = useAuth();
+  const { t } = useLanguage();
   const [tab, setTab] = useState('requests'); // 'requests' | 'discover'
   const [requests, setRequests] = useState([]);
   const [listings, setListings] = useState([]);
@@ -70,13 +72,13 @@ export function NgoDashboard() {
       return {
         latitude: Number(profile.latitude),
         longitude: Number(profile.longitude),
-        label: profile.organization_name || 'Your Shelter',
+        label: profile.organization_name || t('ngo.yourShelter'),
         address: profile.address || '',
         source: 'profile',
       };
     }
     return null;
-  }, [overrideLocation, profile]);
+  }, [overrideLocation, profile, t]);
 
   const sortedListings = useMemo(() => {
     if (!referenceLocation) return listings;
@@ -113,8 +115,8 @@ export function NgoDashboard() {
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-forest-600">
-            NGO &amp; Shelter Portal
+          <p className="text-base font-extrabold uppercase tracking-wide text-forest-600 dark:text-forest-400 sm:text-lg md:text-xl">
+            {t('ngo.portalLabel')}
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
             {profile?.organization_name || profile?.full_name}
@@ -126,7 +128,7 @@ export function NgoDashboard() {
             onClick={() => setTab('requests')}
             className={tab === 'requests' ? 'btn-primary' : 'btn-secondary'}
           >
-            My Requests ({requests.length})
+            {t('ngo.myRequests', { count: requests.length })}
           </button>
           <button
             type="button"
@@ -134,35 +136,35 @@ export function NgoDashboard() {
             className={tab === 'discover' ? 'btn-primary' : 'btn-secondary'}
           >
             <Search className="h-4 w-4" />
-            Discover Surplus ({listings.length})
+            {t('ngo.discoverSurplus', { count: listings.length })}
           </button>
         </div>
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
-          label="Available Nearby"
+          label={t('ngo.availableNearby')}
           value={listings.length}
-          hint="Open surplus batches"
+          hint={t('ngo.availableNearbyHint')}
           icon={Sparkles}
         />
         <StatCard
-          label="Pending Approvals"
+          label={t('ngo.pendingApprovals')}
           value={pendingCount}
-          hint="Waiting on providers"
+          hint={t('ngo.pendingApprovalsHint')}
           icon={Clock}
           accent="urgency"
         />
         <StatCard
-          label="Incoming Rescues"
+          label={t('ngo.incomingRescues')}
           value={activeDeliveries}
-          hint="Approved or en route"
+          hint={t('ngo.incomingRescuesHint')}
           icon={Truck}
         />
         <StatCard
-          label="Meals Received"
+          label={t('ngo.mealsReceived')}
           value={mealsReceived}
-          hint="Completed distributions"
+          hint={t('ngo.mealsReceivedHint')}
           icon={CheckCircle2}
         />
       </div>
@@ -171,10 +173,10 @@ export function NgoDashboard() {
         <section className="mt-8">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-extrabold text-charcoal">
-              Request &amp; Delivery Tracker
+              {t('ngo.trackerHeading')}
             </h2>
             <Link to="/explore" className="text-xs font-semibold text-forest-600 hover:underline">
-              Open full map explorer &rarr;
+              {t('ngo.openFullMap')}
             </Link>
           </div>
 
@@ -188,15 +190,15 @@ export function NgoDashboard() {
             <div className="mt-4">
               <EmptyState
                 icon={Utensils}
-                title="No food requests submitted yet"
-                description="Browse live surplus batches from local restaurants and hostels to request meals for your shelter."
+                title={t('ngo.emptyRequestsTitle')}
+                description={t('ngo.emptyRequestsDesc')}
                 action={
                   <button
                     type="button"
                     onClick={() => setTab('discover')}
                     className="btn-primary"
                   >
-                    Browse Available Surplus
+                    {t('ngo.browseAvailable')}
                   </button>
                 }
               />
@@ -226,21 +228,21 @@ export function NgoDashboard() {
                               <StatusBadge status={req.delivery.status} />
                             )}
                             <span className="text-[11px] text-slate-400">
-                              {formatRelativeTime(req.created_at)}
+                              {formatRelativeTime(req.created_at, t)}
                             </span>
                           </div>
                           <h3 className="mt-1.5 text-base font-bold text-charcoal">
-                            {req.listing?.title || 'Surplus Batch'}
+                            {req.listing?.title || t('ngo.surplusBatchFallback')}
                           </h3>
                           <p className="text-xs text-slate-600">
-                            From{' '}
+                            {t('ngo.fromProvider')}{' '}
                             <span className="font-semibold">
-                              {req.listing?.provider?.organization_name || 'Provider'}
+                              {req.listing?.provider?.organization_name || t('common.provider')}
                             </span>{' '}
-                            &middot; {req.requested_servings} servings &middot;{' '}
+                            &middot; {t('common.servingsCount', { count: req.requested_servings })} &middot;{' '}
                             {req.delivery_preference === 'volunteer'
-                              ? 'Volunteer Courier'
-                              : 'Self-Pickup'}
+                              ? t('ngo.ridingSaviorMethod')
+                              : t('ngo.selfPickupMethod')}
                           </p>
                           {req.listing?.pickup_address && (
                             <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-slate-500">
@@ -250,13 +252,15 @@ export function NgoDashboard() {
                           )}
                           {req.provider_response_note && (
                             <p className="mt-1.5 text-xs text-forest-700">
-                              Provider note: "{req.provider_response_note}"
+                              {t('ngo.providerNote', { note: req.provider_response_note })}
                             </p>
                           )}
                           {req.delivery?.volunteer && (
                             <p className="mt-1 text-xs font-medium text-sky-700">
-                              Assigned Volunteer: {req.delivery.volunteer.full_name} (
-                              {req.delivery.volunteer.phone})
+                              {t('ngo.assignedRidingSavior', {
+                                name: req.delivery.volunteer.full_name,
+                                phone: req.delivery.volunteer.phone,
+                              })}
                             </p>
                           )}
                         </div>
@@ -272,7 +276,7 @@ export function NgoDashboard() {
                             className="btn-secondary text-xs"
                           >
                             <MapIcon className="h-3.5 w-3.5 text-forest-600" />
-                            {isMapOpen ? 'Hide Route Map' : 'Track Map'}
+                            {isMapOpen ? t('ngo.hideRouteMap') : t('ngo.trackMap')}
                           </button>
                         )}
                         {req.status === 'approved' &&
@@ -283,7 +287,7 @@ export function NgoDashboard() {
                               className="btn-primary text-xs"
                             >
                               <CheckCircle2 className="h-4 w-4" />
-                              Confirm Self-Pickup Received
+                              {t('ngo.confirmSelfPickup')}
                             </button>
                           )}
                       </div>
@@ -335,7 +339,7 @@ export function NgoDashboard() {
           {overrideLocation && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-forest-200/80 bg-forest-50/70 px-4 py-2.5 text-xs">
               <span className="text-forest-800">
-                Showing distances from:{' '}
+                {t('ngo.showingDistancesFrom')}{' '}
                 <strong>{overrideLocation.address || overrideLocation.label}</strong>
               </span>
               <button
@@ -344,7 +348,7 @@ export function NgoDashboard() {
                 className="inline-flex items-center gap-1 font-bold text-forest-700 hover:underline"
               >
                 <RotateCcw className="h-3 w-3" />
-                Use shelter location
+                {t('ngo.useShelterLocation')}
               </button>
             </div>
           )}
@@ -352,7 +356,7 @@ export function NgoDashboard() {
           <div className="grid gap-6 lg:grid-cols-12">
             <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
               {sortedListings.map((item) => {
-                const urgency = getUrgencyMeta(item.expires_at);
+                const urgency = getUrgencyMeta(item.expires_at, t);
                 const dist = referenceLocation
                   ? calculateDistanceKm(
                       referenceLocation.latitude,
@@ -378,7 +382,7 @@ export function NgoDashboard() {
                     </div>
                     <div className="flex flex-1 flex-col p-4">
                       <span className="text-xs font-semibold text-forest-600">
-                        {item.category} &middot; {item.servings_estimate} servings
+                        {t(`categories.${item.category}`) !== `categories.${item.category}` ? t(`categories.${item.category}`) : item.category} &middot; {t('common.servingsCount', { count: item.servings_estimate })}
                       </span>
                       <h3 className="mt-1 text-sm font-bold text-charcoal">{item.title}</h3>
                       <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
@@ -387,7 +391,7 @@ export function NgoDashboard() {
                           <span className="truncate">{item.pickup_address}</span>
                         </span>
                         {dist !== null && (
-                          <span className="shrink-0 font-bold text-charcoal">{dist} km</span>
+                          <span className="shrink-0 font-bold text-charcoal">{dist} {t('common.km')}</span>
                         )}
                       </div>
                       <button
@@ -396,7 +400,7 @@ export function NgoDashboard() {
                         onClick={() => setSelectedListing(item)}
                         className="btn-primary mt-4 w-full py-2 text-xs"
                       >
-                        Request Batch
+                        {t('ngo.requestBatch')}
                       </button>
                     </div>
                   </div>
@@ -421,13 +425,13 @@ export function NgoDashboard() {
                   }
                   enableSearch={true}
                   enableCurrentLocation={true}
-                  searchPlaceholder="Search area or PIN code near your shelter..."
+                  searchPlaceholder={t('ngo.searchNearShelter')}
                   heightClass="h-[500px]"
                   onCurrentLocation={(loc) =>
                     setOverrideLocation({
                       latitude: loc.latitude,
                       longitude: loc.longitude,
-                      label: loc.locality || 'Live GPS Location',
+                      label: loc.locality || t('ngo.liveGpsLocation'),
                       address: loc.address || loc.locality || '',
                       source: 'gps',
                     })
