@@ -15,9 +15,11 @@ import {
   Mail,
   MapPin,
   FileBadge2,
+  Info,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { CO2_FACTOR_PER_MEAL } from '../config/impact';
 import { dataService } from '../services/dataService';
 import {
   CAPABILITY_META,
@@ -157,6 +159,7 @@ export function AdminDashboard() {
     return acc;
   }, {});
   const maxCategoryServings = Math.max(1, ...Object.values(categoryCounts));
+  const activeCo2Factor = stats?.co2FactorPerMeal ?? CO2_FACTOR_PER_MEAL;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -474,6 +477,52 @@ export function AdminDashboard() {
               ))}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      {/* CO2 Calculation Methodology Disclosure */}
+      <section
+        aria-labelledby="co2-methodology-heading"
+        className="mt-6 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-[#101A16]/80 dark:text-slate-400 sm:px-5"
+      >
+        <div className="flex items-center gap-1.5">
+          <Info className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
+          <h2
+            id="co2-methodology-heading"
+            className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300"
+          >
+            {t('admin.co2MethodologyTitle')}
+          </h2>
+        </div>
+
+        <p className="mt-2.5 rounded-lg border border-slate-200/80 bg-white/80 px-3 py-2 font-mono text-[11px] leading-relaxed text-charcoal dark:border-slate-800 dark:bg-[#15201B] dark:text-slate-200">
+          {t('admin.co2MethodologyFormula', { factor: activeCo2Factor })}
+        </p>
+
+        <ul className="mt-3 space-y-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+          <li>
+            <span className="font-semibold text-charcoal dark:text-slate-200">
+              {t('admin.co2VarMealsLabel')}
+            </span>{' '}
+            {t('admin.co2VarMealsDesc')}
+          </li>
+          <li>
+            <span className="font-semibold text-charcoal dark:text-slate-200">
+              {t('admin.co2VarFactorLabel')}
+            </span>{' '}
+            {t('admin.co2VarFactorDesc', { factor: activeCo2Factor })}
+          </li>
+          <li>
+            <span className="font-semibold text-charcoal dark:text-slate-200">
+              {t('admin.co2VarPreventedLabel')}
+            </span>{' '}
+            {t('admin.co2VarPreventedDesc')}
+          </li>
+        </ul>
+
+        <div className="mt-3 space-y-1 border-t border-slate-200/80 pt-2.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <p>{t('admin.co2MethodologyNote')}</p>
+          <p>{t('admin.co2MethodologyTransparency')}</p>
         </div>
       </section>
 
