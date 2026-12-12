@@ -100,7 +100,7 @@ Project_FoodBridge/
     ├── lib/
     │   └── supabase.js             # Safe Supabase client initialization & isSupabaseConfigured check
     ├── config/
-    │   └── impact.js               # Demo Mode & DB-failure fallback CO2_FACTOR_PER_MEAL (1.15 kg CO2e/serving)
+    │   └── impact.js               # CO2_FACTOR_PER_MEAL (1.15), MONTHLY_CO2_GOAL_KG (10000), shared CO₂ helpers
     ├── context/
     │   ├── AuthContext.jsx         # Session, profile state, demo persona switching, signIn/signUp/signOut
     │   ├── LanguageContext.jsx     # Bilingual EN/HI state persisted in localStorage ('foodbridge_language') + t() helper
@@ -116,6 +116,9 @@ Project_FoodBridge/
     │   ├── formatters.js           # ROLE_META, FOOD_CATEGORIES, DIETARY_OPTIONS, urgency, Haversine distance, image compression, delivery status helpers
     │   └── imageSimilarity.js      # Image validation & Demo Mode CV similarity engine matching Edge Function algorithm
     ├── components/
+    │   ├── impact/
+    │   │   ├── MonthlyCo2Gauge.jsx # Signup-page semicircle gauge vs 10,000 kg monthly goal
+    │   │   └── Co2AvoidedTrend.jsx # Compact 6-month estimated CO₂ avoided line graph
     │   ├── common/
     │   │   ├── CameraCaptureModal.jsx # Live camera permission, capture, retake, and JPEG blob submission modal
     │   │   ├── DeliveryVerificationCard.jsx # Separate delivery_status & image_comparison_status card + signed photo viewer
@@ -136,9 +139,9 @@ Project_FoodBridge/
     │   └── ngo/
     │       └── RequestFoodModal.jsx # NGO modal for requesting servings & choosing delivery method
     └── pages/
-        ├── LandingPage.jsx         # Hero, live map preview, impact KPIs, 1-click demo access, workflow steps
+        ├── LandingPage.jsx         # Hero, live map preview, compact CO₂ gauge/trend under hero CTAs, impact KPIs, 1-click demo access, workflow steps
         ├── ExplorePage.jsx         # Public surplus discovery (split/list/map, radius/dietary/urgency filters)
-        ├── AuthPage.jsx            # Sign in / Register org + LocationPicker + hCaptcha + Demo persona cards
+        ├── AuthPage.jsx            # Sign in / Register org + LocationPicker + hCaptcha + Demo personas
         ├── ProfilePage.jsx         # Profile & organization location editor
         ├── ProviderDashboard.jsx   # Create/edit/expire/delete listings, review & accept/decline NGO requests
         ├── NgoDashboard.jsx        # Track requests/deliveries, confirm self-pickup, discover nearby surplus
@@ -262,7 +265,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 | Feature | Status | Important Files | Details |
 |---|---|---|---|
-| Landing & Impact Overview | Complete (Code) | `src/pages/LandingPage.jsx` | Hero, live map preview, platform KPIs, 1-click Demo Mode role access, 4-step workflow. |
+| Landing & Impact Overview | Complete (Code) | `src/pages/LandingPage.jsx`, `src/components/impact/MonthlyCo2Gauge.jsx`, `src/components/impact/Co2AvoidedTrend.jsx` | Hero, live map preview, compact monthly CO₂ gauge + CO₂ Avoided trend under hero CTAs, platform KPIs, 1-click Demo Mode role access, 4-step workflow. |
 | Surplus Discovery & Filtering | Implemented (Code; migration pending on Live DB) | `src/pages/ExplorePage.jsx`, `src/pages/NgoDashboard.jsx`, `src/components/map/FoodBridgeMap.jsx` | Split/list/map views, category/food-preparation/veg/urgency/radius filters, GPS & area search distance sorting. Raw and cooked views are mutually exclusive; unclassified legacy rows have their own view. |
 | Auth, Signup & hCaptcha | Complete (Code) | `src/pages/AuthPage.jsx`, `src/context/AuthContext.jsx`, `src/services/dataService.js` | Email/password auth, role onboarding, map pin picker, hCaptcha in Live Mode, 1-click Demo personas. |
 | Dark / Light Theme Toggle | Complete (Code) | `src/context/ThemeContext.jsx`, `src/components/layout/Navbar.jsx`, `src/index.css` | Top-left navbar toggle button persisting `'light'`/`'dark'` in `localStorage` (`foodbridge_theme`). |
@@ -275,7 +278,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 | Provider Surplus Management | Implemented (Code + Migration; apply to Live DB) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js`, `src/components/common/FoodImage.jsx`, `src/components/common/VerificationBanner.jsx`, `supabase/migrations/20261212_food_preparation_type.sql` | Create/edit listings with required Raw/Cooked Food classification, plus expire/delete and optional photo upload. Existing rows are left unclassified until a provider explicitly selects a type. |
 | NGO Request & Tracking Flow | Complete (Code) | `src/pages/NgoDashboard.jsx`, `src/components/ngo/RequestFoodModal.jsx` | Submit portion/delivery requests, track route map, confirm self-pickup receipt. |
 | Riding Savior Logistics | Complete (Code) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up & delivered. |
-| Admin Verification & Oversight | Complete (Code + SQL) | `src/pages/AdminDashboard.jsx`, `src/config/impact.js`, `src/services/dataService.js`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` | Filter by status & role, inspect full profile details modal, approve or reject with mandatory reason via `admin_verify_user` RPC, category serving bars, live activity feed, expire listings, and bilingual CO₂ Calculation Methodology disclosure. |
+| Admin Verification & Oversight | Complete (Code + SQL) | `src/pages/AdminDashboard.jsx`, `src/config/impact.js`, `src/services/dataService.js`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` | Filter by status & role, inspect full profile details modal, approve or reject with mandatory reason via `admin_verify_user` RPC, category serving bars, live activity feed, expire listings, and bilingual CO₂ Calculation Methodology disclosure (`admin.co2Methodology*` keys). |
 | Geocoding & Unified Maps | Complete (Code) | `src/components/map/FoodBridgeMap.jsx`, `src/services/geocodingService.js` | CARTO/OSM tiles, Photon/Nominatim/Geoapify search & reverse geocoding, `ResizeObserver` invalidateSize. |
 | Dual-Role Capabilities (`Provider` ↔ `Riding Savior`) | Complete (Code + SQL) | `supabase/migrations/20261211_dual_role_capabilities.sql`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, `src/components/common/DualRoleWorkspaceBar.jsx`, `src/services/dataService.js`, `src/utils/formatters.js` | Persistent `user_capabilities` table preserving `profiles.role`, one-click activation, Admin verification requirement when a Riding Savior activates Provider capability, unified EN/HI mode switcher, and self-delivery prevention. |
 | Live Supabase End-to-End | Partially Verified | `supabase/schema.sql`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, `src/lib/supabase.js` | Anon REST probe confirmed `42501 permission denied for table food_listings` (and missing table `GRANT`s on all 6 tables) on the live project before running the migration; execute `20261211_fix_verification_and_food_listings_permissions.sql` in Supabase SQL Editor and re-test live authenticated flows. |
@@ -350,6 +353,16 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - Added nullable `food_preparation_type` plus a constraint, index, and trigger to `supabase/schema.sql`; added the additive migration `supabase/migrations/20261212_food_preparation_type.sql`. Existing records remain `NULL` rather than being guessed into a category; new inserts must provide an allowed value and typed records cannot be reset to NULL.
    - Annotated only known demo seed examples and retained the ambiguous packaged dry sample as unclassified.
     - `npm.cmd run build` completed successfully (with the existing large-chunk advisory). Changes were pushed to branch `KaranTesting-` in commit `0b02ae3`; the local Demo Mode dev server is available at `http://127.0.0.1:5173/`.
+11. **2026-12-12 — Admin CO₂ Methodology Translation Fix & Signup Public Impact Widgets**
+   - Root cause of raw Admin Dashboard keys (`admin.co2MethodologyTitle`, etc.): those strings lived under `verificationCard` while `AdminDashboard.jsx` looked up `admin.*`. Moved EN/HI keys into `admin`, aligned copy with meals × active factor, and kept the exact environmental-impact disclaimer.
+   - Centralized `estimateCo2PreventedKg()` and monthly aggregation in `src/config/impact.js` (`MONTHLY_CO2_GOAL_KG = 10000`). `dataService.getPlatformStats()` now uses the shared rounder; added public-safe `getPublicCo2Impact()` from completed listing `servings_estimate` + `updated_at`/`created_at` (fields already allowed by existing listings SELECT RLS).
+   - Added compact `MonthlyCo2Gauge` and `Co2AvoidedTrend` (`heading: CO₂ Avoided`) using current-month completed rescues (not the all-time KPI / Demo 1,240-meal baseline). Gauge fill caps at 100% while the displayed kg and percent remain actual.
+12. **2026-12-12 — Relocate CO₂ Gauge and Graph from Auth to Landing Hero**
+   - Removed the monthly gauge, CO₂ Avoided graph, and extra meals card from `AuthPage.jsx`. Registration still shows Live Supabase copy, Admin Console, trust bullets, form, and hCaptcha.
+   - Mounted the same reusable widgets in `LandingPage.jsx` immediately below the hero CTAs in the left column, side-by-side from `sm` up; the live surplus map stays in the right column. Data still comes from `dataService.getPublicCo2Impact()`.
+13. **2026-12-12 — Landing CO₂ Widget Size and One-Shot Animations**
+   - Enlarged the hero gauge (~25%) and trend chart, with more spacing in the hero grid.
+   - Added a 1.3s eased gauge-fill and kg count-up, plus a left-to-right SVG stroke-draw on the trend line, triggered once via IntersectionObserver. `prefers-reduced-motion: reduce` skips animation. Calculations and data sources were not changed.
 
 ---
 
@@ -375,6 +388,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ### Immediate Priorities (P0)
 - Run `npm install`, `npm run build`, and manually walk through all 4 roles in Demo Mode (`Provider`, `NGO / Shelter`, `Riding Savior`, `Platform Admin`) + Dark/Light theme.
+- Visually confirm Admin CO₂ methodology text (EN/HI) and the Register-tab monthly gauge / CO₂ Avoided graph.
 - Resolve the `profiles` RLS vs. joined organization display issue for Live Mode (e.g., expose only safe public org fields via a `SECURITY DEFINER` view or scoped policy without exposing private emails/phones).
 
 ### Pending Implementation (P1)
@@ -409,6 +423,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
      - **Demo Mode & DB-Failure Fallback:** Because Demo Mode runs completely offline without Supabase, `CO2_FACTOR_PER_MEAL = 1.15` in `src/config/impact.js` serves as the offline Demo Mode default and emergency DB-failure fallback, matching the initial migration seed (`1.15`).
    - **Demo Mode vs. Live Mode Baseline:** Demo Mode (`isSupabaseConfigured === false`) adds a `1,240`-meal historical baseline to completed demo listings; Live Supabase Mode sums only completed `food_listings.servings_estimate` rows from PostgreSQL without any baseline.
    - **Methodology Limitations:** Using estimated serving counts (`servings_estimate`) with a single flat factor is an approximation; actual avoided emissions depend on actual food weight, food category (e.g., meat/dairy vs. grains/produce), transport distance, cold-chain/storage energy, and the counterfactual disposal method (landfill, composting, incineration).
+   - **Monthly Goal & Public Signup Widgets:** The 10,000 kg monthly goal is `MONTHLY_CO2_GOAL_KG` in `src/config/impact.js` (no extra migration). Public visitors receive only completed-listing aggregates (`servings_estimate`, `status`, `updated_at`, `created_at`). Monthly totals use the listing completion timestamp (`updated_at`, fallback `created_at`) in the browser's local calendar month. Demo Mode's +1,240 all-time meal baseline is excluded from monthly gauge/trend so those widgets are not all-time KPIs. Historical monthly CO₂ uses the current active factor because past factor changes are not stored.
 
 ---
 
@@ -426,9 +441,9 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 - **Current Git State:** Branch `KapsTesting` (local modifications for CO₂ methodology disclosure and `platform_settings` single-source configuration).
 - **Last Validation Performed:** Controlled runtime verification (`esbuild` + Node assertions) of default (`1.15`) and updated (`2.0` / `1.4`) factor propagation across Live RPC, Live JS fallback, DB-failure fallback, Demo Mode, and `AdminDashboard` EN/HI SSR rendering; `npm run build` did not complete in this environment.
 - **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` and `supabase/migrations/20261212_platform_settings_co2_factor.sql` in Supabase SQL Editor, run `npm run build` locally, and verify the Admin Dashboard disclosure in light/dark themes and desktop/mobile viewports.
-- **Last Verified Working State:** Raw/Cooked classification production build completed successfully; Demo Mode app started locally. A manual provider-to-NGO workflow walkthrough has not yet been performed.
-- **Most Recent Completed Task:** Implemented mandatory Raw/Cooked listing classification, safe unclassified handling for old rows, the Supabase migration, bilingual UI labels and NGO discovery filters; pushed to `KaranTesting-` as commit `0b02ae3`.
-- **Current Known Issues:** Apply `supabase/migrations/20261212_food_preparation_type.sql` to existing live databases before publishing classified listings; older listings remain unclassified pending provider review. Live Supabase also requires the prior `20261211_fix_verification_and_food_listings_permissions.sql` migration; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
-- **Current Git State:** Branch `KaranTesting-`, tracking `origin/KaranTesting-`, at commit `0b02ae3` (classification change pushed).
-- **Last Validation Performed:** `npm.cmd run build` passed; `git diff --cached --check` passed. The Vite dev server started at `http://127.0.0.1:5173/`; no browser walkthrough was performed.
-- **Exact Next Recommended Development Task:** Apply the classification migration to the live database after review, then walk through provider creation/edit and NGO Raw/Cooked/Unclassified filtering in Demo and Live modes.
+- **Last Verified Working State:** CO₂ gauge and graph live only on the landing hero (left column, below Join / Explore buttons). Auth registration no longer imports those widgets. Calculation helpers and `getPublicCo2Impact()` are unchanged.
+- **Most Recent Completed Task:** Enlarged landing-hero CO₂ widgets (~25%) and added one-shot fill/count-up and line-draw animations with reduced-motion support.
+- **Current Known Issues:** Live Supabase still requires executing existing migrations if not already applied; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated tests/lint are not configured; Vite `npm run build` has failed in this environment on Node v26.14.0 (`Unknown system error -11`).
+- **Current Git State:** Branch `KapsTesting`, tracking `origin/KapsTesting`, with local uncommitted CO₂ methodology and landing-hero widget relocation.
+- **Last Validation Performed:** Source check that only `LandingPage.jsx` mounts the two widgets and `AuthPage.jsx` has no gauge/graph imports. No browser walkthrough in this session.
+- **Exact Next Recommended Development Task:** Refresh `/` and `/auth?mode=signup` in the running Live/Demo app to confirm the hero widgets and clean registration panel.
