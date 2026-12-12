@@ -46,6 +46,13 @@ const STATUS_STYLES = {
   'Comparison Failed': 'bg-amber-50 text-amber-800 border-amber-200',
   'Manually Approved': 'bg-emerald-50 text-emerald-800 border-emerald-200',
   Rejected: 'bg-rose-50 text-rose-700 border-rose-200',
+
+  // NGO Self-Pickup statuses
+  pending_pickup: 'bg-urgency-light text-urgency-dark border-amber-200',
+  processing: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  failed: 'bg-rose-50 text-rose-700 border-rose-200',
+  review_required: 'bg-amber-100 text-amber-900 border-amber-300',
+  manually_approved: 'bg-emerald-50 text-emerald-800 border-emerald-200',
 };
 
 const COMPARISON_TRANSLATION_KEY = {
@@ -88,11 +95,15 @@ export function StatusBadge({ status, customLabel, domain = 'default' }) {
     (translated !== `statuses.${translationKey}` ? translated : status);
 
   let Icon = Clock;
-  if (status === 'Processing') {
+  if (status === 'Processing' || status === 'processing') {
     Icon = Loader2;
-  } else if (status === 'Review Required') {
+  } else if (status === 'Review Required' || status === 'review_required') {
     Icon = ScanSearch;
-  } else if (status === 'Matched' || status === 'Manually Approved') {
+  } else if (
+    status === 'Matched' ||
+    status === 'Manually Approved' ||
+    status === 'manually_approved'
+  ) {
     Icon = Sparkles;
   } else if (
     ['available', 'approved', 'completed', 'delivered', 'Delivered', 'reserved'].includes(
@@ -104,9 +115,22 @@ export function StatusBadge({ status, customLabel, domain = 'default' }) {
     Icon = ShieldCheck;
   } else if (['in_transit', 'picked_up', 'Picked Up', 'claimed'].includes(status)) {
     Icon = Truck;
-  } else if (['rejected', 'Rejected', 'Not Matched', 'cancelled', 'Cancelled'].includes(status)) {
+  } else if (
+    ['rejected', 'Rejected', 'Not Matched', 'failed', 'cancelled', 'Cancelled'].includes(
+      status
+    )
+  ) {
     Icon = XCircle;
-  } else if (['pending', 'Pending', 'requested', 'awaiting_volunteer', 'Comparison Failed'].includes(status)) {
+  } else if (
+    [
+      'pending',
+      'Pending',
+      'pending_pickup',
+      'requested',
+      'awaiting_volunteer',
+      'Comparison Failed',
+    ].includes(status)
+  ) {
     Icon = AlertTriangle;
   }
 
@@ -116,7 +140,7 @@ export function StatusBadge({ status, customLabel, domain = 'default' }) {
     >
       <Icon
         className={`h-3.5 w-3.5 shrink-0 ${
-          status === 'Processing' ? 'animate-spin' : ''
+          status === 'Processing' || status === 'processing' ? 'animate-spin' : ''
         }`}
       />
       {label}

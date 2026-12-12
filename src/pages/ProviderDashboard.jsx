@@ -21,6 +21,7 @@ import {
   FOOD_CATEGORIES,
   DIETARY_OPTIONS,
   getUrgencyMeta,
+  formatDateTime,
   formatRelativeTime,
 } from '../utils/formatters';
 import { StatCard, EmptyState } from '../components/common/StatCard';
@@ -327,6 +328,11 @@ export function ProviderDashboard() {
 
   const pendingRequests = requests.filter((r) => r.status === 'pending');
   const trackedDeliveries = requests.filter((r) => r.delivery);
+  const trackedSelfPickups = requests.filter(
+    (r) =>
+      r.delivery_preference === 'self_pickup' &&
+      ['approved', 'completed'].includes(r.status)
+  );
   const activeCount = listings.filter((l) =>
     ['available', 'requested', 'reserved', 'in_transit'].includes(l.status)
   ).length;
@@ -886,6 +892,59 @@ export function ProviderDashboard() {
                     </p>
                   )}
                   <DeliveryVerificationCard delivery={req.delivery} canViewPhotos={false} />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* NGO Self-Pickup Tracking (No provider photo required) */}
+      {trackedSelfPickups.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-lg font-extrabold text-charcoal">
+            {t('provider.selfPickupTrackingHeading', { count: trackedSelfPickups.length })}
+          </h2>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            {trackedSelfPickups.map((req) => {
+              const pickupStatus = req.pickup_status || 'pending_pickup';
+              const verStatus = req.image_verification_status || 'pending';
+              const isCompleted =
+                pickupStatus === 'completed' &&
+                ['verified', 'manually_approved'].includes(verStatus);
+              return (
+                <div key={req.id} className="card p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-charcoal">
+                      {req.listing?.title || t('ngo.surplusBatchFallback')}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={pickupStatus} />
+                      <StatusBadge status={verStatus} />
+                    </div>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {req.ngo?.organization_name || req.ngo?.full_name} &middot;{' '}
+                    {t('common.servingsCount', { count: req.requested_servings })} &middot;{' '}
+                    {t('provider.ngoSelfPickup')}
+                  </p>
+                  <div className="mt-3 rounded-xl bg-canvas p-3 text-xs text-slate-600 dark:bg-[#101A16] dark:text-slate-300">
+                    {isCompleted ? (
+                      <p className="font-semibold text-forest-700 dark:text-forest-400">
+                        <CheckCircle2 className="mr-1.5 inline h-3.5 w-3.5" />
+                        {t('provider.selfPickupCompletedByNgo')}
+                        {req.verified_at ? ` (${formatDateTime(req.verified_at)})` : ''}
+                      </p>
+                    ) : verStatus === 'review_required' ? (
+                      <p className="font-medium text-amber-700">
+                        {t('provider.underAdminReviewHint')}
+                      </p>
+                    ) : (
+                      <p className="text-slate-500">
+                        {t('provider.selfPickupAwaitingNgoCamera')}
+                      </p>
+                    )}
+                  </div>
                 </div>
               );
             })}
