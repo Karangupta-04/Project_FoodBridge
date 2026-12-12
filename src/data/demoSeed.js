@@ -301,12 +301,26 @@ export const DEMO_REQUESTS = [
 export const DEMO_DELIVERIES = [
   {
     id: 'demo-del-1',
+    delivery_code: 'FB-DEL-001',
     listing_id: 'demo-listing-4',
     request_id: 'demo-req-2',
     provider_id: 'demo-provider-2',
     ngo_id: 'demo-ngo-1',
     volunteer_id: null,
     status: 'awaiting_volunteer',
+    delivery_status: 'Pending',
+    image_comparison_status: 'Pending',
+    rider_photo_path: null,
+    ngo_photo_path: null,
+    rider_verified_at: null,
+    ngo_verified_at: null,
+    ngo_verified_by: null,
+    similarity_score: null,
+    comparison_details: null,
+    comparison_completed_at: null,
+    admin_reviewed_by: null,
+    admin_reviewed_at: null,
+    admin_review_notes: null,
     claimed_at: null,
     picked_up_at: null,
     delivered_at: null,
@@ -315,12 +329,34 @@ export const DEMO_DELIVERIES = [
   },
   {
     id: 'demo-del-2',
+    delivery_code: 'FB-DEL-002',
     listing_id: 'demo-listing-6',
     request_id: 'demo-req-3',
     provider_id: 'demo-provider-2',
     ngo_id: 'demo-ngo-1',
     volunteer_id: 'demo-volunteer-1',
-    status: 'delivered',
+    status: 'verified',
+    delivery_status: 'Verified',
+    image_comparison_status: 'Matched',
+    rider_photo_path:
+      'https://images.unsplash.com/photo-1630383249896-424e482df921?auto=format&fit=crop&w=720&q=80',
+    ngo_photo_path:
+      'https://images.unsplash.com/photo-1630383249896-424e482df921?auto=format&fit=crop&w=720&q=80',
+    rider_verified_at: hoursAgo(8.1),
+    ngo_verified_at: hoursAgo(8.05),
+    ngo_verified_by: 'demo-ngo-1',
+    similarity_score: 92,
+    comparison_details: {
+      algorithm: 'foodbridge-cv-v1',
+      color_appearance_score: 94.5,
+      spatial_container_score: 91.2,
+      structure_texture_score: 89.4,
+      threshold_used: 70,
+    },
+    comparison_completed_at: hoursAgo(8.04),
+    admin_reviewed_by: null,
+    admin_reviewed_at: null,
+    admin_review_notes: null,
     claimed_at: hoursAgo(9.2),
     picked_up_at: hoursAgo(8.8),
     delivered_at: hoursAgo(8.1),
@@ -328,6 +364,44 @@ export const DEMO_DELIVERIES = [
     created_at: hoursAgo(9.3),
   },
 ];
+
+export const DEMO_VERIFICATION_EVENTS = [
+  {
+    id: 'demo-ve-1',
+    delivery_id: 'demo-del-2',
+    actor_id: 'demo-volunteer-1',
+    event_type: 'rider_photo_submitted',
+    delivery_status_after: 'Delivered',
+    image_comparison_status_after: 'Pending',
+    similarity_score: null,
+    notes: 'Delivered hot in thermal crates; signed by HopeHaven warden.',
+    created_at: hoursAgo(8.1),
+  },
+  {
+    id: 'demo-ve-2',
+    delivery_id: 'demo-del-2',
+    actor_id: 'demo-ngo-1',
+    event_type: 'ngo_photo_submitted',
+    delivery_status_after: 'Delivered',
+    image_comparison_status_after: 'Processing',
+    similarity_score: null,
+    notes: null,
+    created_at: hoursAgo(8.05),
+  },
+  {
+    id: 'demo-ve-3',
+    delivery_id: 'demo-del-2',
+    actor_id: null,
+    event_type: 'comparison_matched',
+    delivery_status_after: 'Verified',
+    image_comparison_status_after: 'Matched',
+    similarity_score: 92,
+    notes: null,
+    created_at: hoursAgo(8.04),
+  },
+];
+
+export const DEMO_NOTIFICATIONS = [];
 
 export const DEMO_LOGS = [
   {

@@ -5,6 +5,9 @@ import {
   Truck,
   XCircle,
   ShieldCheck,
+  Loader2,
+  ScanSearch,
+  Sparkles,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -25,24 +28,81 @@ const STATUS_STYLES = {
   claimed: 'bg-forest-50 text-forest-700 border-forest-200',
   picked_up: 'bg-sky-50 text-sky-800 border-sky-200',
   delivered: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-
   verified: 'bg-forest-50 text-forest-700 border-forest-200',
+
+  // Canonical independent delivery_status values
+  Pending: 'bg-urgency-light text-urgency-dark border-amber-200',
+  'Picked Up': 'bg-sky-50 text-sky-800 border-sky-200',
+  Delivered: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  Verified: 'bg-forest-50 text-forest-700 border-forest-200',
+  Cancelled: 'bg-rose-50 text-rose-700 border-rose-200',
+
+  // Canonical independent image_comparison_status values
+  comp_Pending: 'bg-slate-100 text-slate-700 border-slate-200',
+  Processing: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  Matched: 'bg-forest-50 text-forest-700 border-forest-200',
+  'Review Required': 'bg-amber-100 text-amber-900 border-amber-300',
+  'Manually Approved': 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  Rejected: 'bg-rose-50 text-rose-700 border-rose-200',
 };
 
-export function StatusBadge({ status, customLabel }) {
+const COMPARISON_TRANSLATION_KEY = {
+  Pending: 'compPending',
+  Processing: 'compProcessing',
+  Matched: 'compMatched',
+  'Review Required': 'compReviewRequired',
+  'Manually Approved': 'compManuallyApproved',
+  Rejected: 'compRejected',
+};
+
+const DELIVERY_TRANSLATION_KEY = {
+  Pending: 'delPending',
+  'Picked Up': 'delPickedUp',
+  Delivered: 'delDelivered',
+  Verified: 'delVerified',
+  Cancelled: 'delCancelled',
+};
+
+export function StatusBadge({ status, customLabel, domain = 'default' }) {
   const { t } = useLanguage();
-  const style = STATUS_STYLES[status] || 'bg-slate-100 text-slate-700 border-slate-200';
-  const translated = t(`statuses.${status}`);
-  const label = customLabel || (translated !== `statuses.${status}` ? translated : status);
+
+  const styleKey =
+    domain === 'comparison' && status === 'Pending' ? 'comp_Pending' : status;
+  const style =
+    STATUS_STYLES[styleKey] || 'bg-slate-100 text-slate-700 border-slate-200';
+
+  let translationKey = status;
+  if (domain === 'comparison' && COMPARISON_TRANSLATION_KEY[status]) {
+    translationKey = COMPARISON_TRANSLATION_KEY[status];
+  } else if (domain === 'delivery' && DELIVERY_TRANSLATION_KEY[status]) {
+    translationKey = DELIVERY_TRANSLATION_KEY[status];
+  }
+
+  const translated = t(`statuses.${translationKey}`);
+  const label =
+    customLabel ||
+    (translated !== `statuses.${translationKey}` ? translated : status);
 
   let Icon = Clock;
-  if (['available', 'approved', 'completed', 'delivered', 'verified', 'reserved'].includes(status)) {
-    Icon = status === 'verified' ? ShieldCheck : CheckCircle2;
-  } else if (['in_transit', 'picked_up', 'claimed'].includes(status)) {
+  if (status === 'Processing') {
+    Icon = Loader2;
+  } else if (status === 'Review Required') {
+    Icon = ScanSearch;
+  } else if (status === 'Matched' || status === 'Manually Approved') {
+    Icon = Sparkles;
+  } else if (
+    ['available', 'approved', 'completed', 'delivered', 'Delivered', 'reserved'].includes(
+      status
+    )
+  ) {
+    Icon = CheckCircle2;
+  } else if (['verified', 'Verified'].includes(status)) {
+    Icon = ShieldCheck;
+  } else if (['in_transit', 'picked_up', 'Picked Up', 'claimed'].includes(status)) {
     Icon = Truck;
-  } else if (['rejected', 'cancelled'].includes(status)) {
+  } else if (['rejected', 'Rejected', 'cancelled', 'Cancelled'].includes(status)) {
     Icon = XCircle;
-  } else if (['pending', 'requested', 'awaiting_volunteer'].includes(status)) {
+  } else if (['pending', 'Pending', 'requested', 'awaiting_volunteer'].includes(status)) {
     Icon = AlertTriangle;
   }
 
@@ -50,7 +110,11 @@ export function StatusBadge({ status, customLabel }) {
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style}`}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0" />
+      <Icon
+        className={`h-3.5 w-3.5 shrink-0 ${
+          status === 'Processing' ? 'animate-spin' : ''
+        }`}
+      />
       {label}
     </span>
   );

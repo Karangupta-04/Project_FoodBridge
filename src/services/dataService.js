@@ -5,13 +5,22 @@ import {
   DEMO_REQUESTS,
   DEMO_DELIVERIES,
   DEMO_LOGS,
+  DEMO_VERIFICATION_EVENTS,
+  DEMO_NOTIFICATIONS,
 } from '../data/demoSeed';
 import {
   compressImageToDataUrl,
   isValidCoordinates,
   getProfileCapabilities,
   hasCapability,
+  getDeliveryStatus,
+  getImageComparisonStatus,
+  formatDeliveryCode,
 } from '../utils/formatters';
+import {
+  validateVerificationImage,
+  compareDeliveryImagesClient,
+} from '../utils/imageSimilarity';
 
 const DEMO_STORAGE_KEY = 'foodbridge_demo_v1';
 const DEMO_SESSION_KEY = 'foodbridge_demo_user_id';
@@ -191,13 +200,43 @@ function uid(prefix = 'id') {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function normalizeDemoDelivery(del) {
+  if (!del) return del;
+  return {
+    ...del,
+    delivery_code: formatDeliveryCode(del),
+    delivery_status: getDeliveryStatus(del),
+    image_comparison_status: getImageComparisonStatus(del),
+    rider_photo_path: del.rider_photo_path || null,
+    ngo_photo_path: del.ngo_photo_path || null,
+    rider_verified_at: del.rider_verified_at || null,
+    ngo_verified_at: del.ngo_verified_at || null,
+    ngo_verified_by: del.ngo_verified_by || null,
+    similarity_score: del.similarity_score ?? null,
+    comparison_details: del.comparison_details || null,
+    comparison_completed_at: del.comparison_completed_at || null,
+    admin_reviewed_by: del.admin_reviewed_by || null,
+    admin_reviewed_at: del.admin_reviewed_at || null,
+    admin_review_notes: del.admin_review_notes || null,
+  };
+}
+
 function loadDemoDb() {
   try {
     const raw = localStorage.getItem(DEMO_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed?.profiles && parsed?.listings) {
-        return parsed;
+        return {
+          ...parsed,
+          deliveries: (parsed.deliveries || []).map(normalizeDemoDelivery),
+          verificationEvents:
+            parsed.verificationEvents || structuredClone(DEMO_VERIFICATION_EVENTS),
+          notifications: parsed.notifications || structuredClone(DEMO_NOTIFICATIONS),
+          verificationSettings: parsed.verificationSettings || {
+            similarity_threshold: 70,
+          },
+        };
       }
     }
   } catch {
@@ -207,8 +246,11 @@ function loadDemoDb() {
     profiles: structuredClone(DEMO_PROFILES),
     listings: structuredClone(DEMO_LISTINGS),
     requests: structuredClone(DEMO_REQUESTS),
-    deliveries: structuredClone(DEMO_DELIVERIES),
+    deliveries: structuredClone(DEMO_DELIVERIES).map(normalizeDemoDelivery),
     logs: structuredClone(DEMO_LOGS),
+    verificationEvents: structuredClone(DEMO_VERIFICATION_EVENTS),
+    notifications: structuredClone(DEMO_NOTIFICATIONS),
+    verificationSettings: { similarity_threshold: 70 },
   };
   saveDemoDb(initial);
   return initial;
@@ -216,6 +258,9 @@ function loadDemoDb() {
 
 function saveDemoDb(db) {
   localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(db));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('foodbridge:demo-updated'));
+  }
 }
 
 function enrichListing(listing, profiles) {
@@ -229,7 +274,8 @@ function enrichRequest(req, db) {
   const provider = listing
     ? db.profiles.find((p) => p.id === listing.provider_id) || null
     : null;
-  const delivery = db.deliveries.find((d) => d.request_id === req.id) || null;
+  const rawDelivery = db.deliveries.find((d) => d.request_id === req.id) || null;
+  const delivery = rawDelivery ? normalizeDemoDelivery(rawDelivery) : null;
   const volunteer = delivery?.volunteer_id
     ? db.profiles.find((p) => p.id === delivery.volunteer_id) || null
     : null;
@@ -242,14 +288,15 @@ function enrichRequest(req, db) {
 }
 
 function enrichDelivery(del, db) {
-  const listing = db.listings.find((l) => l.id === del.listing_id) || null;
-  const request = db.requests.find((r) => r.id === del.request_id) || null;
-  const provider = db.profiles.find((p) => p.id === del.provider_id) || null;
-  const ngo = db.profiles.find((p) => p.id === del.ngo_id) || null;
-  const volunteer = del.volunteer_id
-    ? db.profiles.find((p) => p.id === del.volunteer_id) || null
+  const normalized = normalizeDemoDelivery(del);
+  const listing = db.listings.find((l) => l.id === normalized.listing_id) || null;
+  const request = db.requests.find((r) => r.id === normalized.request_id) || null;
+  const provider = db.profiles.find((p) => p.id === normalized.provider_id) || null;
+  const ngo = db.profiles.find((p) => p.id === normalized.ngo_id) || null;
+  const volunteer = normalized.volunteer_id
+    ? db.profiles.find((p) => p.id === normalized.volunteer_id) || null
     : null;
-  return { ...del, listing, request, provider, ngo, volunteer };
+  return { ...normalized, listing, request, provider, ngo, volunteer };
 }
 
 export const dataService = {
@@ -263,8 +310,11 @@ export const dataService = {
       profiles: structuredClone(DEMO_PROFILES),
       listings: structuredClone(DEMO_LISTINGS),
       requests: structuredClone(DEMO_REQUESTS),
-      deliveries: structuredClone(DEMO_DELIVERIES),
+      deliveries: structuredClone(DEMO_DELIVERIES).map(normalizeDemoDelivery),
       logs: structuredClone(DEMO_LOGS),
+      verificationEvents: structuredClone(DEMO_VERIFICATION_EVENTS),
+      notifications: structuredClone(DEMO_NOTIFICATIONS),
+      verificationSettings: { similarity_threshold: 70 },
     };
     saveDemoDb(fresh);
     return fresh;
@@ -855,24 +905,30 @@ export const dataService = {
       }
       const pMap = await enrichSupabaseParticipantMaps(profileIds);
 
-      return rows.map((r) => ({
-        ...r,
-        ngo: pMap.get(r.ngo_id) || null,
-        listing: r.listing
-          ? {
-              ...r.listing,
-              provider: pMap.get(r.listing.provider_id) || null,
-            }
-          : null,
-        delivery: r.delivery
+      return rows.map((r) => {
+        const normalizedDel = r.delivery
           ? {
               ...r.delivery,
+              delivery_code: formatDeliveryCode(r.delivery),
+              delivery_status: getDeliveryStatus(r.delivery),
+              image_comparison_status: getImageComparisonStatus(r.delivery),
               volunteer: r.delivery.volunteer_id
                 ? pMap.get(r.delivery.volunteer_id) || null
                 : null,
             }
-          : null,
-      }));
+          : null;
+        return {
+          ...r,
+          ngo: pMap.get(r.ngo_id) || null,
+          listing: r.listing
+            ? {
+                ...r.listing,
+                provider: pMap.get(r.listing.provider_id) || null,
+              }
+            : null,
+          delivery: normalizedDel,
+        };
+      });
     }
 
     const db = loadDemoDb();
@@ -997,6 +1053,8 @@ export const dataService = {
             provider_id: providerProfile.id,
             ngo_id: request.ngo_id,
             status: 'awaiting_volunteer',
+            delivery_status: 'Pending',
+            image_comparison_status: 'Pending',
           });
         }
       } else {
@@ -1049,14 +1107,29 @@ export const dataService = {
       if (request.delivery_preference === 'volunteer') {
         const already = db.deliveries.some((d) => d.request_id === request.id);
         if (!already) {
+          const nextNum = String((db.deliveries?.length || 0) + 1).padStart(3, '0');
           db.deliveries.unshift({
             id: uid('demo-del'),
+            delivery_code: `FB-DEL-${nextNum}`,
             listing_id: request.listing_id,
             request_id: request.id,
             provider_id: providerProfile.id,
             ngo_id: request.ngo_id,
             volunteer_id: null,
             status: 'awaiting_volunteer',
+            delivery_status: 'Pending',
+            image_comparison_status: 'Pending',
+            rider_photo_path: null,
+            ngo_photo_path: null,
+            rider_verified_at: null,
+            ngo_verified_at: null,
+            ngo_verified_by: null,
+            similarity_score: null,
+            comparison_details: null,
+            comparison_completed_at: null,
+            admin_reviewed_by: null,
+            admin_reviewed_at: null,
+            admin_review_notes: null,
             claimed_at: null,
             picked_up_at: null,
             delivered_at: null,
@@ -1150,6 +1223,9 @@ export const dataService = {
       const pMap = await enrichSupabaseParticipantMaps(profileIds);
       return rows.map((d) => ({
         ...d,
+        delivery_code: formatDeliveryCode(d),
+        delivery_status: getDeliveryStatus(d),
+        image_comparison_status: getImageComparisonStatus(d),
         provider: pMap.get(d.provider_id) || null,
         ngo: pMap.get(d.ngo_id) || null,
         volunteer: d.volunteer_id ? pMap.get(d.volunteer_id) || null : null,
@@ -1196,6 +1272,7 @@ export const dataService = {
         .update({
           volunteer_id: volunteerProfile.id,
           status: 'claimed',
+          delivery_status: 'Pending',
           claimed_at: now,
         })
         .eq('id', taskId)
@@ -1227,6 +1304,7 @@ export const dataService = {
       ...db.deliveries[idx],
       volunteer_id: volunteerProfile.id,
       status: 'claimed',
+      delivery_status: 'Pending',
       claimed_at: now,
     };
     db.logs.unshift({
@@ -1244,49 +1322,49 @@ export const dataService = {
 
   async advanceDelivery(task, nextStatus, volunteerProfile, deliveryNotes = '') {
     if (!hasCapability(volunteerProfile, 'volunteer')) {
-      throw new Error('Activate Riding Volunteer mode to update delivery assignments.');
+      throw new Error('Activate Riding Savior mode to update delivery assignments.');
     }
     if (task.provider_id === volunteerProfile.id) {
       throw new Error('You cannot deliver your own food listing.');
     }
     if (task.volunteer_id && task.volunteer_id !== volunteerProfile.id) {
-      throw new Error('Only the assigned volunteer can update this delivery.');
+      throw new Error('Only the assigned Riding Savior can update this delivery.');
+    }
+    if (nextStatus !== 'picked_up') {
+      throw new Error(
+        'Submit handover proof photograph via camera verification before marking a delivery as Delivered.'
+      );
     }
     const now = new Date().toISOString();
 
     if (isSupabaseConfigured) {
-      const taskPatch =
-        nextStatus === 'picked_up'
-          ? { status: 'picked_up', picked_up_at: now }
-          : { status: 'delivered', delivered_at: now, delivery_notes: deliveryNotes };
-
       const { error } = await supabase
         .from('delivery_tasks')
-        .update(taskPatch)
+        .update({
+          status: 'picked_up',
+          delivery_status: 'Picked Up',
+          picked_up_at: now,
+        })
         .eq('id', task.id);
       if (error) throw error;
 
-      const sharedStatus = nextStatus === 'picked_up' ? 'in_transit' : 'completed';
       const { error: listErr } = await supabase
         .from('food_listings')
-        .update({ status: sharedStatus })
+        .update({ status: 'in_transit' })
         .eq('id', task.listing_id);
       if (listErr) throw formatListingPermissionError(listErr);
       const { error: reqErr } = await supabase
         .from('food_requests')
-        .update({ status: sharedStatus })
+        .update({ status: 'in_transit' })
         .eq('id', task.request_id);
       if (reqErr) throw reqErr;
 
       await supabase.from('activity_logs').insert({
         actor_id: volunteerProfile.id,
-        action: nextStatus === 'picked_up' ? 'delivery_picked_up' : 'delivery_completed',
+        action: 'delivery_picked_up',
         entity_type: 'delivery_task',
         entity_id: task.id,
-        summary:
-          nextStatus === 'picked_up'
-            ? `${volunteerProfile.full_name} picked up "${task.listing?.title}" and is en route.`
-            : `${volunteerProfile.full_name} delivered ${task.request?.requested_servings || task.listing?.servings_estimate} meals to ${task.ngo?.organization_name}.`,
+        summary: `${volunteerProfile.full_name} picked up "${task.listing?.title}" and is en route.`,
       });
       return;
     }
@@ -1295,40 +1373,612 @@ export const dataService = {
     const idx = db.deliveries.findIndex((d) => d.id === task.id);
     if (idx === -1) throw new Error('Delivery task not found.');
 
-    if (nextStatus === 'picked_up') {
-      db.deliveries[idx] = {
-        ...db.deliveries[idx],
-        status: 'picked_up',
-        picked_up_at: now,
-      };
-    } else {
-      db.deliveries[idx] = {
-        ...db.deliveries[idx],
-        status: 'delivered',
-        delivered_at: now,
-        delivery_notes: deliveryNotes || 'Delivered safely and handed to NGO coordinator.',
-      };
-    }
+    db.deliveries[idx] = {
+      ...db.deliveries[idx],
+      status: 'picked_up',
+      delivery_status: 'Picked Up',
+      picked_up_at: now,
+    };
 
-    const sharedStatus = nextStatus === 'picked_up' ? 'in_transit' : 'completed';
     const lIdx = db.listings.findIndex((l) => l.id === task.listing_id);
-    if (lIdx !== -1) db.listings[lIdx].status = sharedStatus;
+    if (lIdx !== -1) db.listings[lIdx].status = 'in_transit';
     const rIdx = db.requests.findIndex((r) => r.id === task.request_id);
-    if (rIdx !== -1) db.requests[rIdx].status = sharedStatus;
+    if (rIdx !== -1) db.requests[rIdx].status = 'in_transit';
 
     db.logs.unshift({
       id: uid('log'),
       actor_id: volunteerProfile.id,
-      action: nextStatus === 'picked_up' ? 'delivery_picked_up' : 'delivery_completed',
+      action: 'delivery_picked_up',
       entity_type: 'delivery_task',
       entity_id: task.id,
-      summary:
-        nextStatus === 'picked_up'
-          ? `${volunteerProfile.full_name} picked up "${task.listing?.title}" and is en route.`
-          : `${volunteerProfile.full_name} delivered ${task.request?.requested_servings || task.listing?.servings_estimate || 0} meals to ${task.ngo?.organization_name}.`,
+      summary: `${volunteerProfile.full_name} picked up "${task.listing?.title}" and is en route.`,
       created_at: now,
     });
     saveDemoDb(db);
+  },
+
+  // ---------------------------------------------------------------------------
+  // TWO-STAGE CAMERA VERIFICATION & IMAGE COMPARISON
+  // ---------------------------------------------------------------------------
+  async uploadVerificationPhoto(deliveryId, stage, fileOrBlob) {
+    validateVerificationImage(fileOrBlob);
+
+    if (isSupabaseConfigured) {
+      await getAuthenticatedSessionUser();
+      const fileName = stage === 'rider' ? 'handover.jpg' : 'received.jpg';
+      const storagePath = `${deliveryId}/${stage}/${fileName}`;
+      const { error: uploadError } = await supabase.storage
+        .from('delivery-verification')
+        .upload(storagePath, fileOrBlob, {
+          contentType: fileOrBlob.type || 'image/jpeg',
+          cacheControl: '3600',
+          upsert: true,
+        });
+      if (uploadError) throw uploadError;
+      return storagePath;
+    }
+
+    return compressImageToDataUrl(fileOrBlob, 720);
+  },
+
+  async getVerificationPhotoUrl(photoPath) {
+    if (!photoPath) return null;
+    if (
+      photoPath.startsWith('data:') ||
+      photoPath.startsWith('http://') ||
+      photoPath.startsWith('https://')
+    ) {
+      return photoPath;
+    }
+    if (!isSupabaseConfigured) return photoPath;
+
+    const { data, error } = await supabase.storage
+      .from('delivery-verification')
+      .createSignedUrl(photoPath, 300);
+    if (error) throw error;
+    return data?.signedUrl || null;
+  },
+
+  async submitRiderHandoverProof({ task, photoFile, deliveryNotes = '', volunteerProfile }) {
+    if (!hasCapability(volunteerProfile, 'volunteer')) {
+      throw new Error('Activate Riding Savior mode to submit handover proof.');
+    }
+    if (task.provider_id === volunteerProfile.id) {
+      throw new Error('You cannot deliver your own food listing.');
+    }
+    if (task.volunteer_id !== volunteerProfile.id) {
+      throw new Error('Only the assigned Riding Savior can submit handover proof.');
+    }
+    if (getDeliveryStatus(task) !== 'Picked Up') {
+      throw new Error('Food must be picked up before submitting handover proof.');
+    }
+
+    const photoPath = await this.uploadVerificationPhoto(task.id, 'rider', photoFile);
+    const now = new Date().toISOString();
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('submit_rider_handover_proof', {
+        p_delivery_id: task.id,
+        p_photo_path: photoPath,
+        p_delivery_notes: deliveryNotes || null,
+      });
+      if (error) throw error;
+      return {
+        ...data,
+        delivery_code: formatDeliveryCode(data),
+        delivery_status: getDeliveryStatus(data),
+        image_comparison_status: getImageComparisonStatus(data),
+      };
+    }
+
+    const db = loadDemoDb();
+    const idx = db.deliveries.findIndex((d) => d.id === task.id);
+    if (idx === -1) throw new Error('Delivery task not found.');
+
+    db.deliveries[idx] = {
+      ...db.deliveries[idx],
+      status: 'delivered',
+      delivery_status: 'Delivered',
+      image_comparison_status: 'Pending',
+      rider_photo_path: photoPath,
+      rider_verified_at: now,
+      delivered_at: now,
+      delivery_notes:
+        deliveryNotes?.trim() ||
+        db.deliveries[idx].delivery_notes ||
+        'Delivered safely; awaiting NGO confirmation photo.',
+    };
+
+    const lIdx = db.listings.findIndex((l) => l.id === task.listing_id);
+    if (lIdx !== -1) db.listings[lIdx].status = 'completed';
+    const rIdx = db.requests.findIndex((r) => r.id === task.request_id);
+    if (rIdx !== -1) db.requests[rIdx].status = 'completed';
+
+    const deliveryCode = formatDeliveryCode(db.deliveries[idx]);
+    db.verificationEvents.unshift({
+      id: uid('ve'),
+      delivery_id: task.id,
+      actor_id: volunteerProfile.id,
+      event_type: 'rider_photo_submitted',
+      delivery_status_after: 'Delivered',
+      image_comparison_status_after: 'Pending',
+      similarity_score: null,
+      notes: deliveryNotes?.trim() || null,
+      metadata: {
+        batch_id: task.listing_id,
+        provider_id: task.provider_id,
+        ngo_id: task.ngo_id,
+        volunteer_id: volunteerProfile.id,
+      },
+      created_at: now,
+    });
+
+    db.notifications.unshift({
+      id: uid('notif'),
+      recipient_id: task.ngo_id,
+      delivery_id: task.id,
+      type: 'rider_handover_proof_submitted',
+      title: 'Delivery Handover Proof Submitted',
+      message: `${volunteerProfile.full_name} submitted handover photo proof for "${
+        task.listing?.title || 'Food Batch'
+      }" (${deliveryCode}). Please capture and submit your received-food photograph.`,
+      is_read: false,
+      created_at: now,
+    });
+
+    db.logs.unshift({
+      id: uid('log'),
+      actor_id: volunteerProfile.id,
+      action: 'delivery_handover_proof_submitted',
+      entity_type: 'delivery_task',
+      entity_id: task.id,
+      summary: `${volunteerProfile.full_name} submitted handover photo for ${deliveryCode}. Delivery Status: Delivered | Image Comparison: Pending.`,
+      created_at: now,
+    });
+    saveDemoDb(db);
+    return enrichDelivery(db.deliveries[idx], db);
+  },
+
+  async submitNgoReceivedProof({ task, photoFile, ngoProfile }) {
+    if (!task?.id) throw new Error('Delivery record not found.');
+    if (task.ngo_id !== ngoProfile?.id) {
+      throw new Error('Only the assigned NGO can confirm received food.');
+    }
+    if (getDeliveryStatus(task) !== 'Delivered' || !task.rider_photo_path) {
+      throw new Error('Riding Saviour handover proof must be submitted first.');
+    }
+
+    const photoPath = await this.uploadVerificationPhoto(task.id, 'ngo', photoFile);
+    const now = new Date().toISOString();
+
+    if (isSupabaseConfigured) {
+      const { error: rpcErr } = await supabase.rpc('submit_ngo_received_proof', {
+        p_delivery_id: task.id,
+        p_photo_path: photoPath,
+      });
+      if (rpcErr) throw rpcErr;
+
+      const { data: fnData, error: fnErr } = await supabase.functions.invoke(
+        'compare-delivery-images',
+        {
+          body: { delivery_id: task.id },
+        }
+      );
+      if (fnErr) {
+        throw new Error(
+          `Photo uploaded and Image Comparison set to Processing, but backend comparison function failed: ${fnErr.message}`
+        );
+      }
+      if (fnData?.error) {
+        throw new Error(fnData.error);
+      }
+      return fnData?.delivery || null;
+    }
+
+    const db = loadDemoDb();
+    const idx = db.deliveries.findIndex((d) => d.id === task.id);
+    if (idx === -1) throw new Error('Delivery task not found.');
+
+    db.deliveries[idx] = {
+      ...db.deliveries[idx],
+      delivery_status: 'Delivered',
+      status: 'delivered',
+      image_comparison_status: 'Processing',
+      ngo_photo_path: photoPath,
+      ngo_verified_at: now,
+      ngo_verified_by: ngoProfile.id,
+    };
+
+    const deliveryCode = formatDeliveryCode(db.deliveries[idx]);
+    db.verificationEvents.unshift({
+      id: uid('ve'),
+      delivery_id: task.id,
+      actor_id: ngoProfile.id,
+      event_type: 'ngo_photo_submitted',
+      delivery_status_after: 'Delivered',
+      image_comparison_status_after: 'Processing',
+      similarity_score: null,
+      notes: null,
+      metadata: {
+        batch_id: task.listing_id,
+        ngo_id: ngoProfile.id,
+      },
+      created_at: now,
+    });
+
+    db.logs.unshift({
+      id: uid('log'),
+      actor_id: ngoProfile.id,
+      action: 'ngo_received_proof_submitted',
+      entity_type: 'delivery_task',
+      entity_id: task.id,
+      summary: `${ngoProfile.organization_name || ngoProfile.full_name} submitted received-food photo for ${deliveryCode}. Image Comparison: Processing.`,
+      created_at: now,
+    });
+    saveDemoDb(db);
+
+    return this.triggerImageComparison(task.id);
+  },
+
+  async triggerImageComparison(deliveryId) {
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.functions.invoke('compare-delivery-images', {
+        body: { delivery_id: deliveryId },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data?.delivery || null;
+    }
+
+    const db = loadDemoDb();
+    const idx = db.deliveries.findIndex((d) => d.id === deliveryId);
+    if (idx === -1) throw new Error('Delivery task not found.');
+
+    const del = db.deliveries[idx];
+    if (!del.rider_photo_path || !del.ngo_photo_path) {
+      throw new Error('Both Riding Saviour and NGO photographs are required.');
+    }
+
+    if (
+      ['Matched', 'Review Required', 'Manually Approved', 'Rejected'].includes(
+        del.image_comparison_status
+      )
+    ) {
+      return enrichDelivery(del, db);
+    }
+
+    const threshold = Number(db.verificationSettings?.similarity_threshold ?? 70);
+    const { similarityScore, passed, details } = await compareDeliveryImagesClient(
+      del.rider_photo_path,
+      del.ngo_photo_path,
+      threshold
+    );
+    const now = new Date().toISOString();
+
+    const freshDb = loadDemoDb();
+    const freshIdx = freshDb.deliveries.findIndex((d) => d.id === deliveryId);
+    if (freshIdx === -1) throw new Error('Delivery task not found.');
+
+    const target = freshDb.deliveries[freshIdx];
+    const nextCompStatus = passed ? 'Matched' : 'Review Required';
+    const nextDelStatus = passed ? 'Verified' : 'Delivered';
+    const nextEnumStatus = passed ? 'verified' : 'delivered';
+    const deliveryCode = formatDeliveryCode(target);
+    const listing = freshDb.listings.find((l) => l.id === target.listing_id);
+
+    freshDb.deliveries[freshIdx] = {
+      ...target,
+      image_comparison_status: nextCompStatus,
+      delivery_status: nextDelStatus,
+      status: nextEnumStatus,
+      similarity_score: similarityScore,
+      comparison_details: details,
+      comparison_completed_at: now,
+    };
+
+    freshDb.verificationEvents.unshift({
+      id: uid('ve'),
+      delivery_id: deliveryId,
+      actor_id: null,
+      event_type: passed ? 'comparison_matched' : 'comparison_review_required',
+      delivery_status_after: nextDelStatus,
+      image_comparison_status_after: nextCompStatus,
+      similarity_score: similarityScore,
+      notes: null,
+      metadata: details,
+      created_at: now,
+    });
+
+    if (passed) {
+      const msg = `Delivery ${deliveryCode} (${listing?.title || 'Food Batch'}) passed photo verification (${Math.round(
+        similarityScore
+      )}% match).`;
+      [target.provider_id, target.ngo_id, target.volunteer_id]
+        .filter(Boolean)
+        .forEach((recipientId) => {
+          freshDb.notifications.unshift({
+            id: uid('notif'),
+            recipient_id: recipientId,
+            delivery_id: deliveryId,
+            type: 'delivery_verified',
+            title: 'Delivery Verified',
+            message: msg,
+            is_read: false,
+            created_at: now,
+          });
+        });
+    } else {
+      freshDb.profiles
+        .filter((p) => p.role === 'admin')
+        .forEach((adminUser) => {
+          freshDb.notifications.unshift({
+            id: uid('notif'),
+            recipient_id: adminUser.id,
+            delivery_id: deliveryId,
+            type: 'verification_review_required',
+            title: 'Manual Verification Review Required',
+            message: `Delivery ${deliveryCode} (${
+              listing?.title || 'Food Batch'
+            }) scored ${Math.round(similarityScore)}% similarity and requires Admin inspection.`,
+            is_read: false,
+            created_at: now,
+          });
+        });
+    }
+
+    freshDb.logs.unshift({
+      id: uid('log'),
+      actor_id: null,
+      action: passed ? 'delivery_image_matched' : 'delivery_image_review_required',
+      entity_type: 'delivery_task',
+      entity_id: deliveryId,
+      summary: `Comparison for ${deliveryCode} scored ${similarityScore}%. Image Comparison: ${nextCompStatus} | Delivery Status: ${nextDelStatus}.`,
+      created_at: now,
+    });
+
+    saveDemoDb(freshDb);
+    return enrichDelivery(freshDb.deliveries[freshIdx], freshDb);
+  },
+
+  async adminReviewDelivery({ deliveryId, decision, notes = '', adminProfile }) {
+    if (adminProfile?.role !== 'admin') {
+      throw new Error('Only authorized administrators can review delivery verifications.');
+    }
+    if (!['Manually Approved', 'Rejected'].includes(decision)) {
+      throw new Error('Invalid verification review decision.');
+    }
+    const cleanNotes = typeof notes === 'string' ? notes.trim() : '';
+    if (decision === 'Rejected' && !cleanNotes) {
+      throw new Error('Please provide review notes when rejecting photo verification.');
+    }
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('admin_review_delivery_verification', {
+        p_delivery_id: deliveryId,
+        p_decision: decision,
+        p_notes: cleanNotes || null,
+      });
+      if (error) throw error;
+      return {
+        ...data,
+        delivery_code: formatDeliveryCode(data),
+        delivery_status: getDeliveryStatus(data),
+        image_comparison_status: getImageComparisonStatus(data),
+      };
+    }
+
+    const db = loadDemoDb();
+    const idx = db.deliveries.findIndex((d) => d.id === deliveryId);
+    if (idx === -1) throw new Error('Delivery task not found.');
+    const target = db.deliveries[idx];
+    if (!target.rider_photo_path || !target.ngo_photo_path) {
+      throw new Error('Both Riding Saviour and NGO photographs must be submitted first.');
+    }
+
+    const now = new Date().toISOString();
+    const nextDelStatus = decision === 'Manually Approved' ? 'Verified' : 'Delivered';
+    const nextEnumStatus = decision === 'Manually Approved' ? 'verified' : 'delivered';
+    const deliveryCode = formatDeliveryCode(target);
+    const listing = db.listings.find((l) => l.id === target.listing_id);
+
+    db.deliveries[idx] = {
+      ...target,
+      image_comparison_status: decision,
+      delivery_status: nextDelStatus,
+      status: nextEnumStatus,
+      admin_reviewed_by: adminProfile.id,
+      admin_reviewed_at: now,
+      admin_review_notes: cleanNotes || null,
+    };
+
+    db.verificationEvents.unshift({
+      id: uid('ve'),
+      delivery_id: deliveryId,
+      actor_id: adminProfile.id,
+      event_type:
+        decision === 'Manually Approved' ? 'admin_manually_approved' : 'admin_rejected',
+      delivery_status_after: nextDelStatus,
+      image_comparison_status_after: decision,
+      similarity_score: target.similarity_score,
+      notes: cleanNotes || null,
+      created_at: now,
+    });
+
+    const msg = `Admin ${
+      decision === 'Manually Approved' ? 'approved' : 'rejected'
+    } photo verification for ${deliveryCode} (${listing?.title || 'Food Batch'}).${
+      cleanNotes ? ` Notes: ${cleanNotes}` : ''
+    }`;
+
+    [target.provider_id, target.ngo_id, target.volunteer_id]
+      .filter(Boolean)
+      .forEach((recipientId) => {
+        db.notifications.unshift({
+          id: uid('notif'),
+          recipient_id: recipientId,
+          delivery_id: deliveryId,
+          type:
+            decision === 'Manually Approved'
+              ? 'delivery_verified'
+              : 'verification_rejected',
+          title:
+            decision === 'Manually Approved'
+              ? 'Delivery Manually Verified'
+              : 'Photo Verification Rejected',
+          message: msg,
+          is_read: false,
+          created_at: now,
+        });
+      });
+
+    db.logs.unshift({
+      id: uid('log'),
+      actor_id: adminProfile.id,
+      action:
+        decision === 'Manually Approved'
+          ? 'admin_delivery_approved'
+          : 'admin_delivery_rejected',
+      entity_type: 'delivery_task',
+      entity_id: deliveryId,
+      summary: `Admin marked ${deliveryCode} Image Comparison as ${decision} (Delivery Status: ${nextDelStatus}).`,
+      created_at: now,
+    });
+
+    saveDemoDb(db);
+    return enrichDelivery(db.deliveries[idx], db);
+  },
+
+  async listVerificationEvents(deliveryId) {
+    if (!deliveryId) return [];
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase
+        .from('delivery_verification_events')
+        .select('*')
+        .eq('delivery_id', deliveryId)
+        .order('created_at', { ascending: false });
+      if (error) return [];
+      return data || [];
+    }
+
+    const db = loadDemoDb();
+    return (db.verificationEvents || [])
+      .filter((e) => e.delivery_id === deliveryId)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  },
+
+  async getVerificationSettings() {
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase
+        .from('verification_settings')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle();
+      if (!error && data) return data;
+      return { id: 1, similarity_threshold: 70 };
+    }
+    const db = loadDemoDb();
+    return db.verificationSettings || { id: 1, similarity_threshold: 70 };
+  },
+
+  async updateSimilarityThreshold(threshold, adminProfile) {
+    const num = Number(threshold);
+    if (!Number.isFinite(num) || num < 10 || num > 99) {
+      throw new Error('Similarity threshold must be between 10 and 99.');
+    }
+    if (adminProfile?.role !== 'admin') {
+      throw new Error('Only administrators can update the similarity threshold.');
+    }
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('update_similarity_threshold', {
+        p_threshold: num,
+      });
+      if (error) throw error;
+      return data;
+    }
+
+    const db = loadDemoDb();
+    db.verificationSettings = {
+      id: 1,
+      similarity_threshold: Math.round(num * 100) / 100,
+      updated_by: adminProfile.id,
+      updated_at: new Date().toISOString(),
+    };
+    saveDemoDb(db);
+    return db.verificationSettings;
+  },
+
+  async listNotifications(userId) {
+    if (!userId) return [];
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase
+        .from('notifications')
+        .select('*')
+        .eq('recipient_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(15);
+      if (error) return [];
+      return data || [];
+    }
+
+    const db = loadDemoDb();
+    return (db.notifications || [])
+      .filter((n) => n.recipient_id === userId)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .slice(0, 15);
+  },
+
+  async markNotificationRead(notificationId) {
+    if (!notificationId) return;
+    if (isSupabaseConfigured) {
+      await supabase.rpc('mark_notification_read', {
+        p_notification_id: notificationId,
+      });
+      return;
+    }
+    const db = loadDemoDb();
+    db.notifications = (db.notifications || []).map((n) =>
+      n.id === notificationId ? { ...n, is_read: true } : n
+    );
+    saveDemoDb(db);
+  },
+
+  subscribeToDeliveryUpdates(onUpdate) {
+    if (typeof onUpdate !== 'function') return () => {};
+    if (isSupabaseConfigured) {
+      const channel = supabase
+        .channel(`foodbridge-delivery-sync-${Math.random().toString(36).slice(2, 8)}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'delivery_tasks' },
+          () => onUpdate()
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'notifications' },
+          () => onUpdate()
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
+    }
+
+    const handleCustom = () => onUpdate();
+    const handleStorage = (e) => {
+      if (e.key === DEMO_STORAGE_KEY) onUpdate();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('foodbridge:demo-updated', handleCustom);
+      window.addEventListener('storage', handleStorage);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('foodbridge:demo-updated', handleCustom);
+        window.removeEventListener('storage', handleStorage);
+      }
+    };
   },
 
   // ---------------------------------------------------------------------------
@@ -1505,7 +2155,9 @@ export const dataService = {
       activeListingsCount,
       verifiedNgos,
       verifiedProviders,
-      completedDeliveries: deliveries.filter((d) => d.status === 'delivered').length,
+      completedDeliveries: deliveries.filter((d) =>
+        ['Delivered', 'Verified'].includes(getDeliveryStatus(d))
+      ).length,
       co2PreventedKg,
     };
   },

@@ -11,19 +11,24 @@ import {
   ExternalLink,
   AlertCircle,
   ShieldAlert,
+  Camera,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
 import {
   calculateDistanceKm,
+  formatDeliveryCode,
   formatRelativeTime,
+  getDeliveryStatus,
   getUrgencyMeta,
 } from '../utils/formatters';
 import { StatCard, EmptyState } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { VerificationBanner } from '../components/common/VerificationBanner';
 import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
+import { CameraCaptureModal } from '../components/common/CameraCaptureModal';
+import { DeliveryVerificationCard } from '../components/common/DeliveryVerificationCard';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 
 export function VolunteerDashboard() {
@@ -36,6 +41,7 @@ export function VolunteerDashboard() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState('');
+  const [handoverTask, setHandoverTask] = useState(null);
 
   useEffect(() => {
     if (!location.hash) return;
@@ -74,6 +80,10 @@ export function VolunteerDashboard() {
 
   useEffect(() => {
     loadData();
+    const unsubscribe = dataService.subscribeToDeliveryUpdates(() => {
+      loadData();
+    });
+    return unsubscribe;
   }, [loadData]);
 
   const handleClaim = async (taskId) => {
@@ -107,6 +117,23 @@ export function VolunteerDashboard() {
     }
   };
 
+  const handleSubmitHandoverProof = async (photoBlob, notes) => {
+    if (!handoverTask) return;
+    setActionError('');
+    setBusyId(handoverTask.id);
+    try {
+      await dataService.submitRiderHandoverProof({
+        task: handoverTask,
+        photoFile: photoBlob,
+        deliveryNotes: notes,
+        volunteerProfile: profile,
+      });
+      await loadData();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const openMissions = tasks.filter((t) => t.status === 'awaiting_volunteer');
   const eligibleOpenMissions = openMissions.filter(
     (t) => t.provider_id !== profile?.id
@@ -116,7 +143,9 @@ export function VolunteerDashboard() {
       t.volunteer_id === profile?.id && ['claimed', 'picked_up'].includes(t.status)
   );
   const myCompleted = tasks.filter(
-    (t) => t.volunteer_id === profile?.id && t.status === 'delivered'
+    (t) =>
+      t.volunteer_id === profile?.id &&
+      ['Delivered', 'Verified'].includes(getDeliveryStatus(t))
   );
   const mealsDelivered = myCompleted.reduce(
     (sum, t) =>
@@ -224,7 +253,12 @@ export function VolunteerDashboard() {
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <StatusBadge status={task.status} />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusBadge status={getDeliveryStatus(task)} domain="delivery" />
+                          <span className="font-mono text-[11px] font-bold text-slate-500">
+                            {formatDeliveryCode(task)}
+                          </span>
+                        </div>
                         {dist !== null && (
                           <span className="text-xs font-bold text-forest-700">
                             {t('volunteer.routeDistance', { km: dist })}
@@ -329,15 +363,17 @@ export function VolunteerDashboard() {
                             disabled={busyId === task.id}
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleAdvance(task, 'delivered');
+                              setHandoverTask(task);
                             }}
                             className="btn-primary flex-1 py-2 text-xs"
                           >
-                            <CheckCircle2 className="h-4 w-4" />
-                            {t('volunteer.markDelivered')}
+                            <Camera className="h-4 w-4" />
+                            {t('volunteer.submitHandoverProof')}
                           </button>
                         )}
                       </div>
+
+                      <DeliveryVerificationCard delivery={task} canViewPhotos={true} />
                     </div>
                   );
                 })}
@@ -466,27 +502,31 @@ export function VolunteerDashboard() {
                 {myCompleted.map((task) => (
                   <div
                     key={task.id}
-                    className="card flex flex-wrap items-center justify-between gap-3 p-4"
+                    onClick={() => setSelectedTask(task)}
+                    className="card cursor-pointer p-4 transition hover:shadow-elevated"
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <StatusBadge status="delivered" />
-                        <span className="text-xs font-bold text-charcoal">
-                          {task.listing?.title}
-                        </span>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-charcoal">
+                            {task.listing?.title}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {task.provider?.organization_name} &rarr;{' '}
+                          {task.ngo?.organization_name} &middot;{' '}
+                          {task.delivery_notes || t('volunteer.completedFallback')}
+                        </p>
                       </div>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {task.provider?.organization_name} &rarr;{' '}
-                        {task.ngo?.organization_name} &middot;{' '}
-                        {task.delivery_notes || t('volunteer.completedFallback')}
-                      </p>
+                      <span className="text-xs font-semibold text-forest-700">
+                        {t('volunteer.mealsPlus', {
+                          count:
+                            task.request?.requested_servings || task.listing?.servings_estimate,
+                        })}
+                      </span>
                     </div>
-                    <span className="text-xs font-semibold text-forest-700">
-                      {t('volunteer.mealsPlus', {
-                        count:
-                          task.request?.requested_servings || task.listing?.servings_estimate,
-                      })}
-                    </span>
+
+                    <DeliveryVerificationCard delivery={task} canViewPhotos={true} />
                   </div>
                 ))}
               </div>
@@ -547,6 +587,25 @@ export function VolunteerDashboard() {
           </div>
         </div>
       </div>
+
+      <CameraCaptureModal
+        isOpen={Boolean(handoverTask)}
+        title={t('volunteer.handoverCameraTitle')}
+        subtitle={
+          handoverTask?.listing?.title
+            ? t('volunteer.handoverCameraSubtitle', {
+                title: handoverTask.listing.title,
+                ngo: handoverTask.ngo?.organization_name || 'NGO',
+              })
+            : undefined
+        }
+        submitLabel={t('volunteer.submitHandoverPhoto')}
+        showNotesInput={true}
+        initialNotes={handoverTask ? deliveryNotes[handoverTask.id] || '' : ''}
+        notesPlaceholder={t('volunteer.handoffNotePlaceholder')}
+        onClose={() => setHandoverTask(null)}
+        onSubmit={handleSubmitHandoverProof}
+      />
     </div>
   );
 }

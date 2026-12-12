@@ -14,10 +14,25 @@ Follow these steps to connect a real Supabase backend:
 1. Open your Supabase Dashboard → **SQL Editor**.
 2. Copy the entire contents of [`supabase/schema.sql`](./supabase/schema.sql) and run it.
 3. This creates:
-   - Tables: `profiles`, `food_listings`, `food_requests`, `delivery_tasks`, `activity_logs`
+   - Tables: `profiles`, `food_listings`, `food_requests`, `delivery_tasks`, `user_capabilities`, `verification_settings`, `delivery_verification_events`, `notifications`, `activity_logs`
    - Trigger `on_auth_user_created` to automatically create a `profiles` row whenever a user signs up
    - Strict **Row Level Security (RLS)** policies on all tables
-   - Public `food-images` **Supabase Storage** bucket and object policies
+   - Public `food-images` **Supabase Storage** bucket and private `delivery-verification` bucket with signed-URL access policies
+   - Incremental migrations in `supabase/migrations/` (run `20261212_two_stage_camera_verification.sql` if upgrading an existing project)
+
+## 2B. Deploy the Image Comparison Edge Function (Two-Stage Camera Verification)
+
+Deploy `supabase/functions/compare-delivery-images/index.ts` so NGO confirmation photos are compared against Riding Saviour handover photos on the backend:
+
+```bash
+supabase functions deploy compare-delivery-images
+```
+
+Optional Edge Function secret to override the database `verification_settings.similarity_threshold` (default `70`):
+
+```bash
+supabase secrets set SIMILARITY_THRESHOLD=70
+```
 
 ## 3. Configure Environment Variables
 

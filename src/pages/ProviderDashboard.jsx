@@ -28,7 +28,9 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { FoodImage } from '../components/common/FoodImage';
 import { VerificationBanner } from '../components/common/VerificationBanner';
 import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
+import { DeliveryVerificationCard } from '../components/common/DeliveryVerificationCard';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
+import { getDeliveryStatus, getImageComparisonStatus } from '../utils/formatters';
 
 const toLocalDatetimeInput = (isoOrDate) => {
   const d = isoOrDate ? new Date(isoOrDate) : new Date();
@@ -104,6 +106,10 @@ export function ProviderDashboard() {
 
   useEffect(() => {
     loadData();
+    const unsubscribe = dataService.subscribeToDeliveryUpdates(() => {
+      loadData();
+    });
+    return unsubscribe;
   }, [loadData]);
 
   const toggleDietary = (tag) => {
@@ -312,6 +318,7 @@ export function ProviderDashboard() {
   };
 
   const pendingRequests = requests.filter((r) => r.status === 'pending');
+  const trackedDeliveries = requests.filter((r) => r.delivery);
   const activeCount = listings.filter((l) =>
     ['available', 'requested', 'reserved', 'in_transit'].includes(l.status)
   ).length;
@@ -785,6 +792,54 @@ export function ProviderDashboard() {
           </div>
         )}
       </section>
+
+      {/* Delivery & Verification Tracking */}
+      {trackedDeliveries.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-lg font-extrabold text-charcoal">
+            {t('provider.deliveryTrackingHeading', { count: trackedDeliveries.length })}
+          </h2>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            {trackedDeliveries.map((req) => {
+              const delStatus = getDeliveryStatus(req.delivery);
+              const compStatus = getImageComparisonStatus(req.delivery);
+              const isVerified = delStatus === 'Verified';
+              return (
+                <div key={req.id} className="card p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-charcoal">
+                      {req.listing?.title || t('ngo.surplusBatchFallback')}
+                    </h3>
+                    {isVerified ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-forest-200 bg-forest-50 px-2.5 py-0.5 text-[11px] font-bold text-forest-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {t('provider.successfullyDeliveredVerified')}
+                      </span>
+                    ) : delStatus === 'Delivered' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                        {t('provider.deliveredAwaitingVerification')}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {req.ngo?.organization_name || req.ngo?.full_name} &middot;{' '}
+                    {t('common.servingsCount', { count: req.requested_servings })}
+                    {req.delivery?.volunteer
+                      ? ` · ${t('roles.volunteer.label')}: ${req.delivery.volunteer.full_name}`
+                      : ''}
+                  </p>
+                  {compStatus === 'Review Required' && (
+                    <p className="mt-1.5 text-[11px] font-medium text-amber-700">
+                      {t('provider.underAdminReviewHint')}
+                    </p>
+                  )}
+                  <DeliveryVerificationCard delivery={req.delivery} canViewPhotos={false} />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* My Listings */}
       <section id="my-listings" className="mt-10 scroll-mt-24">
