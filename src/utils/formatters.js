@@ -11,6 +11,8 @@ export const DIETARY_OPTIONS = [
   'Halal',
   'Gluten-Free',
   'Nut-Free',
+  'Contain Eggs',
+  'Dairy Free',
 ];
 
 export const ROLE_META = {
