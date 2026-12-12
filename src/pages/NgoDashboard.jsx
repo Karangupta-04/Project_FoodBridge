@@ -37,6 +37,7 @@ export function NgoDashboard() {
   const [selectedListing, setSelectedListing] = useState(null);
   const [expandedMapRequestId, setExpandedMapRequestId] = useState(null);
   const [overrideLocation, setOverrideLocation] = useState(null);
+  const [preparationType, setPreparationType] = useState('all');
 
   const loadData = useCallback(async () => {
     if (!profile) return;
@@ -81,8 +82,13 @@ export function NgoDashboard() {
   }, [overrideLocation, profile, t]);
 
   const sortedListings = useMemo(() => {
-    if (!referenceLocation) return listings;
-    return [...listings].sort((a, b) => {
+    const filtered = listings.filter((listing) => {
+      if (preparationType === 'unclassified') return !listing.food_preparation_type;
+      if (preparationType === 'all') return true;
+      return listing.food_preparation_type === preparationType;
+    });
+    if (!referenceLocation) return filtered;
+    return [...filtered].sort((a, b) => {
       const da =
         calculateDistanceKm(
           referenceLocation.latitude,
@@ -99,7 +105,7 @@ export function NgoDashboard() {
         ) ?? Number.POSITIVE_INFINITY;
       return da - db;
     });
-  }, [listings, referenceLocation]);
+  }, [listings, referenceLocation, preparationType]);
 
   const pendingCount = requests.filter((r) => r.status === 'pending').length;
   const activeDeliveries = requests.filter((r) =>
@@ -336,6 +342,19 @@ export function NgoDashboard() {
         </section>
       ) : (
         <section className="mt-8 space-y-4">
+          <div className="card flex flex-wrap items-center gap-2 p-3" role="group" aria-label={t('foodPreparationTypes.filterLabel')}>
+            {['all', 'cooked', 'raw', 'unclassified'].map((type) => (
+              <button
+                key={type}
+                type="button"
+                aria-pressed={preparationType === type}
+                onClick={() => setPreparationType(type)}
+                className={preparationType === type ? 'btn-primary' : 'btn-secondary'}
+              >
+                {t(`foodPreparationTypes.${type}`)}
+              </button>
+            ))}
+          </div>
           {overrideLocation && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-forest-200/80 bg-forest-50/70 px-4 py-2.5 text-xs">
               <span className="text-forest-800">
@@ -354,6 +373,15 @@ export function NgoDashboard() {
           )}
 
           <div className="grid gap-6 lg:grid-cols-12">
+            {sortedListings.length === 0 ? (
+              <div className="lg:col-span-7">
+                <EmptyState
+                  icon={Utensils}
+                  title={t('ngo.noFoodTypeMatches')}
+                  description={t('ngo.noFoodTypeMatchesHint')}
+                />
+              </div>
+            ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
               {sortedListings.map((item) => {
                 const urgency = getUrgencyMeta(item.expires_at, t);
@@ -382,7 +410,10 @@ export function NgoDashboard() {
                     </div>
                     <div className="flex flex-1 flex-col p-4">
                       <span className="text-xs font-semibold text-forest-600">
-                        {t(`categories.${item.category}`) !== `categories.${item.category}` ? t(`categories.${item.category}`) : item.category} &middot; {t('common.servingsCount', { count: item.servings_estimate })}
+                        {item.food_preparation_type
+                          ? t(`foodPreparationTypes.${item.food_preparation_type}`)
+                          : t('foodPreparationTypes.unclassified')}
+                        {' · '}{t(`categories.${item.category}`) !== `categories.${item.category}` ? t(`categories.${item.category}`) : item.category} &middot; {t('common.servingsCount', { count: item.servings_estimate })}
                       </span>
                       <h3 className="mt-1 text-sm font-bold text-charcoal">{item.title}</h3>
                       {item.dietary_tags?.length > 0 && (
@@ -419,6 +450,7 @@ export function NgoDashboard() {
                 );
               })}
             </div>
+            )}
 
             <div className="lg:col-span-5">
               <div className="sticky top-20 card p-3.5">

@@ -33,6 +33,13 @@ export const translations = {
       openDirections: 'Open Directions',
       pleaseWait: 'Please wait...',
     },
+    foodPreparationTypes: {
+      filterLabel: 'Filter by food preparation type',
+      all: 'All food types',
+      cooked: 'Cooked Food',
+      raw: 'Raw Food',
+      unclassified: 'Unclassified legacy listings',
+    },
     roles: {
       provider: {
         label: 'Food Provider',
@@ -358,6 +365,8 @@ export const translations = {
       batchTitlePlaceholder: 'e.g., Evening Catering Surplus: Veg Biryani & Raita',
       descriptionLabel: 'Description & Packaging Details (Optional)',
       descriptionPlaceholder: 'Describe freshness, storage temperature, and container type...',
+      foodPreparationType: 'Food Preparation Type',
+      foodPreparationRequired: 'Choose Raw Food or Cooked Food before saving this listing.',
       categoryLabel: 'Category',
       quantityUnitLabel: 'Quantity & Unit',
       estimatedServings: 'Estimated Servings',
@@ -405,6 +414,8 @@ export const translations = {
       portalLabel: 'NGO & Shelter Portal',
       myRequests: 'My Requests ({count})',
       discoverSurplus: 'Discover Surplus ({count})',
+      noFoodTypeMatches: 'No listings in this food type',
+      noFoodTypeMatchesHint: 'Choose another food preparation type to see matching listings.',
       availableNearby: 'Available Nearby',
       availableNearbyHint: 'Open surplus batches',
       pendingApprovals: 'Pending Approvals',
@@ -614,6 +625,13 @@ export const translations = {
       directions: 'दिशा-निर्देश',
       openDirections: 'दिशा-निर्देश खोलें',
       pleaseWait: 'कृपया प्रतीक्षा करें...',
+    },
+    foodPreparationTypes: {
+      filterLabel: 'भोजन की तैयारी के प्रकार से फ़िल्टर करें',
+      all: 'सभी भोजन प्रकार',
+      cooked: 'पका हुआ भोजन',
+      raw: 'कच्चा भोजन',
+      unclassified: 'बिना वर्गीकृत पुरानी सूचियां',
     },
     roles: {
       provider: {
@@ -940,6 +958,8 @@ export const translations = {
       batchTitlePlaceholder: 'जैसे: शाम की कैटरिंग का अतिरिक्त भोजन: वेज बिरयानी और रायता',
       descriptionLabel: 'विवरण और पैकेजिंग जानकारी (वैकल्पिक)',
       descriptionPlaceholder: 'ताज़गी, भंडारण तापमान और कंटेनर का प्रकार बताएं...',
+      foodPreparationType: 'भोजन की तैयारी का प्रकार',
+      foodPreparationRequired: 'सूची सहेजने से पहले कच्चा या पका हुआ भोजन चुनें।',
       categoryLabel: 'श्रेणी',
       quantityUnitLabel: 'मात्रा और इकाई',
       estimatedServings: 'अनुमानित परोसन',
@@ -987,6 +1007,8 @@ export const translations = {
       portalLabel: 'एनजीओ और आश्रय गृह पोर्टल',
       myRequests: 'मेरे अनुरोध ({count})',
       discoverSurplus: 'भोजन खोजें ({count})',
+      noFoodTypeMatches: 'इस भोजन प्रकार में कोई सूची नहीं है',
+      noFoodTypeMatchesHint: 'मिलती-जुलती सूचियां देखने के लिए दूसरा भोजन प्रकार चुनें।',
       availableNearby: 'पास में उपलब्ध',
       availableNearbyHint: 'खुले अतिरिक्त बैच',
       pendingApprovals: 'लंबित स्वीकृतियां',
