@@ -265,6 +265,7 @@ export const DEMO_LISTINGS = [
       'https://images.unsplash.com/photo-1630383249896-424e482df921?auto=format&fit=crop&w=900&q=80',
     status: 'completed',
     created_at: hoursAgo(10),
+    updated_at: hoursAgo(8.1),
   },
 ];
 

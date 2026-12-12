@@ -1,5 +1,9 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { CO2_FACTOR_PER_MEAL } from '../config/impact';
+import {
+  CO2_FACTOR_PER_MEAL,
+  buildCo2ImpactFromCompletedListings,
+  estimateCo2PreventedKg,
+} from '../config/impact';
 import {
   DEMO_PROFILES,
   DEMO_LISTINGS,
@@ -2604,7 +2608,7 @@ export const dataService = {
     const verifiedProviders = users.filter(
       (u) => hasCapability(u, 'provider') && u.verification_status === 'verified'
     ).length;
-    const co2PreventedKg = Math.round(totalMealsRescued * co2FactorPerMeal);
+    const co2PreventedKg = estimateCo2PreventedKg(totalMealsRescued, co2FactorPerMeal);
 
     return {
       totalMealsRescued,
@@ -2617,5 +2621,28 @@ export const dataService = {
       co2PreventedKg,
       co2FactorPerMeal,
     };
+  },
+
+  /**
+   * Public-safe monthly CO₂ progress and 6-month trend.
+   * Uses completed food listings only (already visible to anon via RLS) and
+   * the same emission factor as getPlatformStats / getCo2FactorPerMeal.
+   */
+  async getPublicCo2Impact() {
+    const co2FactorPerMeal = await this.getCo2FactorPerMeal();
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase
+        .from('food_listings')
+        .select('servings_estimate, status, updated_at, created_at')
+        .eq('status', 'completed');
+      if (!error) {
+        return buildCo2ImpactFromCompletedListings(data || [], co2FactorPerMeal);
+      }
+      return buildCo2ImpactFromCompletedListings([], co2FactorPerMeal);
+    }
+
+    const db = loadDemoDb();
+    return buildCo2ImpactFromCompletedListings(db.listings, co2FactorPerMeal);
   },
 };

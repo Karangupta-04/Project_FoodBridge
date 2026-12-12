@@ -310,6 +310,29 @@ export const translations = {
       trustBullet1: '• Food Providers & NGOs undergo Admin verification before transacting.',
       trustBullet2: '• Every batch carries an expiry countdown and dietary allergen tags.',
       trustBullet3: '• Riding Savior handoffs are logged end-to-end for full auditability.',
+      impactMissionTitle: 'Rescue surplus food. Feed communities.',
+      impactMissionSub:
+        'CO₂ avoidance is a supporting estimate from completed rescues — not our primary mission.',
+      mealsRescuedLabel: 'Meals rescued',
+      monthlyCo2Goal: 'Monthly goal: {goal} kg CO₂ avoided',
+      monthlyCo2GaugeAria: 'Monthly CO₂ avoided: {value} kg, {pct} of goal',
+      co2AvoidedHeading: 'CO₂ Avoided',
+      co2TrendHint: 'Estimated monthly totals from completed rescues',
+      co2TrendEmpty: 'No completed food rescues are recorded yet, so no CO₂ trend is shown.',
+      monthShort: {
+        jan: 'Jan',
+        feb: 'Feb',
+        mar: 'Mar',
+        apr: 'Apr',
+        may: 'May',
+        jun: 'Jun',
+        jul: 'Jul',
+        aug: 'Aug',
+        sep: 'Sep',
+        oct: 'Oct',
+        nov: 'Nov',
+        dec: 'Dec',
+      },
     },
     profile: {
       idLabel: 'ID',
@@ -646,6 +669,22 @@ export const translations = {
       deliveryReviewError: 'Could not save manual verification decision.',
       rejectVerification: 'Reject Verification',
       approveManually: 'Approve Manually',
+      co2MethodologyTitle: 'CO₂ Calculation Methodology',
+      co2MethodologyFormula:
+        'CO₂ Prevented (kg CO₂e) = Total Meals Rescued × CO₂ Emission Factor per Meal',
+      co2VarMealsLabel: 'Total Meals Rescued',
+      co2VarMealsDesc:
+        'Sum of servings_estimate from completed food listings only. Pending, cancelled, and incomplete rescues are excluded.',
+      co2VarFactorLabel: 'CO₂ Emission Factor',
+      co2VarFactorDesc:
+        '{factor} kg CO₂e per rescued meal/serving. Live Mode uses platform_settings (co2_factor_per_meal); Demo Mode and fallbacks use 1.15. This is an estimation assumption, not a scientifically validated universal factor.',
+      co2VarPreventedLabel: 'CO₂ Prevented',
+      co2VarPreventedDesc:
+        'Total meals rescued × the active emission factor, rounded to the nearest whole kilogram (kg CO₂e).',
+      co2MethodologyNote:
+        'Estimated CO₂ emissions avoided through food redistribution. Actual environmental impact may vary depending on food type, transportation, storage, and the alternative disposal method.',
+      co2MethodologyTransparency:
+        'The emission factor is a configurable platform estimation assumption and has not been independently validated.',
     },
     verificationCamera: {
       stageBadge: 'Two-Stage Camera Verification',
@@ -692,21 +731,6 @@ export const translations = {
         'Verification failed: photographs did not match. Capture a clearer received-food photo to retry.',
       comparisonFailedNote:
         'Image comparison failed. You can retry comparison or capture a new received-food photo.',
-      co2MethodologyTitle: 'CO₂ Calculation Methodology',
-      co2MethodologyFormula:
-        'CO₂ Prevented (kg CO₂e) = Total Meals Rescued × {factor} (kg CO₂e per meal)',
-      co2VarMealsLabel: 'Total Meals Rescued:',
-      co2VarMealsDesc:
-        'Sum of servings_estimate for completed food listings, including the existing Demo Mode baseline where applicable.',
-      co2VarFactorLabel: 'Emission Factor:',
-      co2VarFactorDesc: '{factor} kg CO₂e per rescued serving.',
-      co2VarPreventedLabel: 'CO₂ Prevented:',
-      co2VarPreventedDesc:
-        'Estimated emissions avoided, rounded to the nearest whole kilogram.',
-      co2MethodologyNote:
-        'Estimated CO₂ emissions avoided through food redistribution. Actual environmental impact may vary depending on food type, transportation, storage, and the alternative disposal method.',
-      co2MethodologyTransparency:
-        'The emission factor is a configurable platform estimation assumption and has not been independently validated.',
     },
     map: {
       cleanTile: 'Clean',
@@ -1041,6 +1065,29 @@ export const translations = {
       trustBullet1: '• लेन-देन से पहले भोजन प्रदाताओं और एनजीओ का एडमिन सत्यापन होता है।',
       trustBullet2: '• प्रत्येक बैच में समाप्ति समय और एलर्जी/आहार टैग शामिल होते हैं।',
       trustBullet3: '• राइडिंग सेवियर वितरण शुरू से अंत तक लॉग किए जाते हैं।',
+      impactMissionTitle: 'अतिरिक्त भोजन बचाएं। समुदायों को भोजन दें।',
+      impactMissionSub:
+        'CO₂ बचत पूर्ण बचावों से निकाला गया सहायक अनुमान है — हमारा मुख्य उद्देश्य नहीं।',
+      mealsRescuedLabel: 'बचाए गए भोजन',
+      monthlyCo2Goal: 'मासिक लक्ष्य: {goal} किग्रा CO₂ बचाया गया',
+      monthlyCo2GaugeAria: 'इस महीने बचाया गया CO₂: {value} किग्रा, लक्ष्य का {pct}',
+      co2AvoidedHeading: 'CO₂ बचाया गया',
+      co2TrendHint: 'पूर्ण बचावों से अनुमानित मासिक योग',
+      co2TrendEmpty: 'अभी कोई पूर्ण भोजन बचाव दर्ज नहीं है, इसलिए कोई CO₂ प्रवृत्ति नहीं दिखाई गई है।',
+      monthShort: {
+        jan: 'जन',
+        feb: 'फ़र',
+        mar: 'मार्च',
+        apr: 'अप्रै',
+        may: 'मई',
+        jun: 'जून',
+        jul: 'जुल',
+        aug: 'अग',
+        sep: 'सित',
+        oct: 'अक्टू',
+        nov: 'नव',
+        dec: 'दिस',
+      },
     },
     profile: {
       idLabel: 'आईडी',
@@ -1377,6 +1424,22 @@ export const translations = {
       deliveryReviewError: 'मैन्युअल सत्यापन निर्णय सहेजा नहीं जा सका।',
       rejectVerification: 'सत्यापन अस्वीकार करें',
       approveManually: 'मैन्युअल रूप से स्वीकृत करें',
+      co2MethodologyTitle: 'CO₂ गणना पद्धति',
+      co2MethodologyFormula:
+        'रोका गया CO₂ उत्सर्जन (किग्रा CO₂e) = कुल बचाए गए भोजन × प्रति भोजन CO₂ उत्सर्जन गुणांक',
+      co2VarMealsLabel: 'कुल बचाए गए भोजन',
+      co2VarMealsDesc:
+        'केवल पूर्ण हो चुकी खाद्य सूचियों के servings_estimate का योग। लंबित, रद्द या अधूरी बचाव प्रक्रिया शामिल नहीं है।',
+      co2VarFactorLabel: 'CO₂ उत्सर्जन गुणांक',
+      co2VarFactorDesc:
+        '{factor} किग्रा CO₂e प्रति बचाया गया भोजन/परोसन। लाइव मोड platform_settings (co2_factor_per_meal) से पढ़ता है; डेमो मोड और फ़ॉलबैक 1.15 का उपयोग करते हैं। यह एक अनुमान है, वैज्ञानिक रूप से सत्यापित सार्वभौमिक गुणांक नहीं।',
+      co2VarPreventedLabel: 'रोका गया CO₂ उत्सर्जन',
+      co2VarPreventedDesc:
+        'कुल बचाए गए भोजन × सक्रिय उत्सर्जन गुणांक, निकटतम पूर्ण किलोग्राम (किग्रा CO₂e) तक पूर्णांकित।',
+      co2MethodologyNote:
+        'खाद्य पुनर्वितरण के माध्यम से बचाए गए अनुमानित CO₂ उत्सर्जन। वास्तविक पर्यावरणीय प्रभाव भोजन के प्रकार, परिवहन, भंडारण और वैकल्पिक निपटान विधि के आधार पर भिन्न हो सकता है।',
+      co2MethodologyTransparency:
+        'उत्सर्जन गुणांक एक कॉन्फ़िगर करने योग्य प्लेटफ़ॉर्म अनुमान है और इसका स्वतंत्र रूप से सत्यापन नहीं किया गया है।',
     },
     verificationCamera: {
       stageBadge: 'दो-चरणीय कैमरा सत्यापन',
@@ -1423,21 +1486,6 @@ export const translations = {
         'सत्यापन विफल: तस्वीरें मेल नहीं खाईं। पुनः प्रयास करने के लिए कृपया प्राप्त भोजन की स्पष्ट फोटो लें।',
       comparisonFailedNote:
         'छवि तुलना विफल रही। आप तुलना पुनः प्रयास कर सकते हैं या नई प्राप्त-भोजन फोटो ले सकते हैं।',
-      co2MethodologyTitle: 'CO₂ गणना पद्धति',
-      co2MethodologyFormula:
-        'रोका गया CO₂ उत्सर्जन (किग्रा CO₂e) = कुल बचाए गए भोजन × {factor} (किग्रा CO₂e प्रति भोजन)',
-      co2VarMealsLabel: 'कुल बचाए गए भोजन:',
-      co2VarMealsDesc:
-        'पूर्ण हो चुकी खाद्य सूचियों के servings_estimate का योग, जिसमें लागू होने पर मौजूदा डेमो मोड बेसलाइन शामिल है।',
-      co2VarFactorLabel: 'उत्सर्जन गुणांक:',
-      co2VarFactorDesc: '{factor} किग्रा CO₂e प्रति बचाई गई परोसन।',
-      co2VarPreventedLabel: 'रोका गया CO₂ उत्सर्जन:',
-      co2VarPreventedDesc:
-        'अनुमानित बचाया गया उत्सर्जन, निकटतम पूर्ण किलोग्राम तक पूर्णांकित।',
-      co2MethodologyNote:
-        'खाद्य पुनर्वितरण के माध्यम से बचाए गए अनुमानित CO₂ उत्सर्जन। वास्तविक पर्यावरणीय प्रभाव भोजन के प्रकार, परिवहन, भंडारण और वैकल्पिक निपटान विधि के आधार पर भिन्न हो सकता है।',
-      co2MethodologyTransparency:
-        'उत्सर्जन गुणांक एक कॉन्फ़िगर करने योग्य प्लेटफ़ॉर्म अनुमान है और इसका स्वतंत्र रूप से सत्यापन नहीं किया गया है।',
     },
     map: {
       cleanTile: 'साफ़',

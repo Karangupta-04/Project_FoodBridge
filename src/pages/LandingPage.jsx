@@ -18,31 +18,43 @@ import { useLanguage } from '../context/LanguageContext';
 import { getUrgencyMeta, ROLE_META, isDualRoleUser } from '../utils/formatters';
 import { FoodImage } from '../components/common/FoodImage';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
+import { MonthlyCo2Gauge } from '../components/impact/MonthlyCo2Gauge';
+import { Co2AvoidedTrend } from '../components/impact/Co2AvoidedTrend';
+import { MONTHLY_CO2_GOAL_KG } from '../config/impact';
 
 export function LandingPage() {
   const { profile, isLiveBackend, signInAsDemoPersona } = useAuth();
   const { t } = useLanguage();
   const [stats, setStats] = useState(null);
   const [listings, setListings] = useState([]);
+  const [co2Impact, setCo2Impact] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([
-      dataService.getPlatformStats(),
-      dataService.listListings({ includeAll: false }),
-    ])
-      .then(([s, l]) => {
-        if (!mounted) return;
-        setStats(s);
-        setListings(l);
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
+    const load = () => {
+      Promise.all([
+        dataService.getPlatformStats(),
+        dataService.listListings({ includeAll: false }),
+        dataService.getPublicCo2Impact(),
+      ])
+        .then(([s, l, impact]) => {
+          if (!mounted) return;
+          setStats(s);
+          setListings(l);
+          setCo2Impact(impact);
+        })
+        .finally(() => {
+          if (mounted) setLoading(false);
+        });
+    };
+    load();
+    const onDemoUpdated = () => load();
+    window.addEventListener('foodbridge:demo-updated', onDemoUpdated);
     return () => {
       mounted = false;
+      window.removeEventListener('foodbridge:demo-updated', onDemoUpdated);
     };
   }, []);
 
@@ -115,6 +127,23 @@ export function LandingPage() {
                 <MapPin className="h-4 w-4 text-forest-600" />
                 {t('landing.exploreLiveMap')}
               </Link>
+            </div>
+
+            <div className="mt-7 grid max-w-2xl grid-cols-1 items-center gap-5 sm:grid-cols-2 sm:gap-6">
+              <MonthlyCo2Gauge
+                currentKg={co2Impact?.currentMonthCo2Kg ?? 0}
+                goalKg={co2Impact?.monthlyGoalKg ?? MONTHLY_CO2_GOAL_KG}
+                progressPct={co2Impact?.progressPct ?? 0}
+                fillPct={co2Impact?.gaugeFillPct ?? 0}
+                loading={loading}
+                t={t}
+              />
+              <Co2AvoidedTrend
+                trend={co2Impact?.trend || []}
+                loading={loading}
+                hasData={Boolean(co2Impact?.hasHistoricalData)}
+                t={t}
+              />
             </div>
 
             {!isLiveBackend && (

@@ -920,7 +920,7 @@ export function AdminDashboard() {
         </div>
 
         <p className="mt-2.5 rounded-lg border border-slate-200/80 bg-white/80 px-3 py-2 font-mono text-[11px] leading-relaxed text-charcoal dark:border-slate-800 dark:bg-[#15201B] dark:text-slate-200">
-          {t('admin.co2MethodologyFormula', { factor: activeCo2Factor })}
+          {t('admin.co2MethodologyFormula')}
         </p>
 
         <ul className="mt-3 space-y-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
