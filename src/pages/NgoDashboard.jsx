@@ -10,6 +10,9 @@ import {
   Sparkles,
   Map as MapIcon,
   RotateCcw,
+  Camera,
+  Bell,
+  AlertCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -17,12 +20,15 @@ import { dataService } from '../services/dataService';
 import {
   calculateDistanceKm,
   formatRelativeTime,
+  getDeliveryStatus,
   getUrgencyMeta,
   isValidCoordinates,
 } from '../utils/formatters';
 import { StatCard, EmptyState } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { VerificationBanner } from '../components/common/VerificationBanner';
+import { CameraCaptureModal } from '../components/common/CameraCaptureModal';
+import { DeliveryVerificationCard } from '../components/common/DeliveryVerificationCard';
 import { FoodImage } from '../components/common/FoodImage';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 import { RequestFoodModal } from '../components/ngo/RequestFoodModal';
@@ -37,20 +43,25 @@ export function NgoDashboard() {
   const [selectedListing, setSelectedListing] = useState(null);
   const [expandedMapRequestId, setExpandedMapRequestId] = useState(null);
   const [overrideLocation, setOverrideLocation] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [confirmingDelivery, setConfirmingDelivery] = useState(null);
+  const [actionError, setActionError] = useState('');
   const [preparationType, setPreparationType] = useState('all');
 
   const loadData = useCallback(async () => {
     if (!profile) return;
     setLoading(true);
     try {
-      const [myReqs, available] = await Promise.all([
+      const [myReqs, available, notifs] = await Promise.all([
         dataService.listRequests({ ngoId: profile.id }),
         dataService.listListings({ includeAll: false }),
+        dataService.listNotifications(profile.id),
       ]);
       setRequests(myReqs);
       setListings(
         available.filter((l) => getUrgencyMeta(l.expires_at).level !== 'expired')
       );
+      setNotifications(notifs);
     } finally {
       setLoading(false);
     }
@@ -58,11 +69,33 @@ export function NgoDashboard() {
 
   useEffect(() => {
     loadData();
+    const unsubscribe = dataService.subscribeToDeliveryUpdates(() => {
+      loadData();
+    });
+    return unsubscribe;
   }, [loadData]);
 
   const handleConfirmSelfPickup = async (req) => {
     await dataService.confirmSelfPickupComplete(req, profile);
     await loadData();
+  };
+
+  const handleSubmitReceivedProof = async (photoBlob) => {
+    if (!confirmingDelivery) return;
+    setActionError('');
+    await dataService.submitNgoReceivedProof({
+      task: confirmingDelivery,
+      photoFile: photoBlob,
+      ngoProfile: profile,
+    });
+    await loadData();
+  };
+
+  const handleDismissNotification = async (notificationId) => {
+    await dataService.markNotificationRead(notificationId);
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notificationId ? { ...n, is_read: true } : n))
+    );
   };
 
   const referenceLocation = useMemo(() => {
@@ -115,9 +148,44 @@ export function NgoDashboard() {
     .filter((r) => r.status === 'completed')
     .reduce((sum, r) => sum + (Number(r.requested_servings) || 0), 0);
 
+  const unreadNotifications = notifications.filter((n) => !n.is_read);
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <VerificationBanner />
+
+      {actionError && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
+
+      {unreadNotifications.length > 0 && (
+        <div className="mb-5 space-y-2">
+          {unreadNotifications.slice(0, 3).map((notif) => (
+            <div
+              key={notif.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              <div className="flex items-start gap-2.5">
+                <Bell className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                <div>
+                  <p className="font-bold">{notif.title}</p>
+                  <p className="mt-0.5 opacity-90">{notif.message}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleDismissNotification(notif.id)}
+                className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-[#15201B] dark:text-amber-200"
+              >
+                {t('common.dismiss')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -231,7 +299,10 @@ export function NgoDashboard() {
                           <div className="flex flex-wrap items-center gap-2">
                             <StatusBadge status={req.status} />
                             {req.delivery && (
-                              <StatusBadge status={req.delivery.status} />
+                              <StatusBadge
+                                status={getDeliveryStatus(req.delivery)}
+                                domain="delivery"
+                              />
                             )}
                             <span className="text-[11px] text-slate-400">
                               {formatRelativeTime(req.created_at, t)}
@@ -273,6 +344,24 @@ export function NgoDashboard() {
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        {req.delivery &&
+                          getDeliveryStatus(req.delivery) === 'Delivered' &&
+                          req.delivery.rider_photo_path &&
+                          !req.delivery.ngo_photo_path && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmingDelivery({
+                                  ...req.delivery,
+                                  listing: req.listing,
+                                })
+                              }
+                              className="btn-primary text-xs"
+                            >
+                              <Camera className="h-4 w-4" />
+                              {t('ngo.confirmFoodReceived')}
+                            </button>
+                          )}
                         {hasPickupCoords && (
                           <button
                             type="button"
@@ -298,6 +387,13 @@ export function NgoDashboard() {
                           )}
                       </div>
                     </div>
+
+                    {req.delivery && (
+                      <DeliveryVerificationCard
+                        delivery={req.delivery}
+                        canViewPhotos={true}
+                      />
+                    )}
 
                     {isMapOpen && hasPickupCoords && (
                       <div className="mt-4 border-t border-slate-100 pt-4">
@@ -508,6 +604,21 @@ export function NgoDashboard() {
           }}
         />
       )}
+
+      <CameraCaptureModal
+        isOpen={Boolean(confirmingDelivery)}
+        title={t('ngo.confirmCameraTitle')}
+        subtitle={
+          confirmingDelivery?.listing?.title
+            ? t('ngo.confirmCameraSubtitle', {
+                title: confirmingDelivery.listing.title,
+              })
+            : undefined
+        }
+        submitLabel={t('ngo.submitReceivedPhoto')}
+        onClose={() => setConfirmingDelivery(null)}
+        onSubmit={handleSubmitReceivedProof}
+      />
     </div>
   );
 }

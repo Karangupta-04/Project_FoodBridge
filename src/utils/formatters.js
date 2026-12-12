@@ -222,6 +222,59 @@ export function formatDateTime(isoString) {
   });
 }
 
+export const DELIVERY_STATUS_VALUES = [
+  'Pending',
+  'Picked Up',
+  'Delivered',
+  'Verified',
+  'Cancelled',
+];
+
+export const IMAGE_COMPARISON_STATUS_VALUES = [
+  'Pending',
+  'Processing',
+  'Matched',
+  'Review Required',
+  'Manually Approved',
+  'Rejected',
+];
+
+export function getDeliveryStatus(task) {
+  if (!task) return 'Pending';
+  if (DELIVERY_STATUS_VALUES.includes(task.delivery_status)) {
+    return task.delivery_status;
+  }
+  switch (task.status) {
+    case 'picked_up':
+      return 'Picked Up';
+    case 'delivered':
+      return 'Delivered';
+    case 'verified':
+      return 'Verified';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'awaiting_volunteer':
+    case 'claimed':
+    default:
+      return 'Pending';
+  }
+}
+
+export function getImageComparisonStatus(task) {
+  if (!task) return 'Pending';
+  if (IMAGE_COMPARISON_STATUS_VALUES.includes(task.image_comparison_status)) {
+    return task.image_comparison_status;
+  }
+  return 'Pending';
+}
+
+export function formatDeliveryCode(task) {
+  if (!task) return 'FB-DEL';
+  if (task.delivery_code) return task.delivery_code;
+  const rawId = String(task.id || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  return rawId ? `FB-DEL-${rawId.slice(-4)}` : 'FB-DEL';
+}
+
 export function compressImageToDataUrl(file, maxWidth = 800) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

@@ -82,9 +82,13 @@ Project_FoodBridge/
 ├── supabase/
 │   ├── schema.sql                  # Enums, tables, triggers, RLS helper functions, RLS & Storage policies
 │   ├── seed.sql                    # SQL snippets for admin promotion & test account verification
+│   ├── functions/
+│   │   └── compare-delivery-images/
+│   │       └── index.ts            # Deno Edge Function for backend CV photo similarity comparison
 │   └── migrations/
 │       ├── 20261211_dual_role_capabilities.sql # Additive dual-role user_capabilities migration + RLS + schema reload
 │       ├── 20261211_fix_verification_and_food_listings_permissions.sql # Table GRANTs, rejection_reason, admin_verify_user RPC, safe partner RPCs & tightened RLS
+│       └── 20261212_two_stage_camera_verification.sql # Independent delivery_status & image_comparison_status, private delivery-verification bucket, audit & notifications
 │       └── 20261212_platform_settings_co2_factor.sql # Additive platform_settings table (co2_factor_per_meal = 1.15), RLS & updated get_platform_stats() RPC
 │       └── 20261212_food_preparation_type.sql # Nullable legacy-safe Raw/Cooked classification + insert/update trigger
 └── src/
@@ -100,21 +104,24 @@ Project_FoodBridge/
     │   ├── LanguageContext.jsx     # Bilingual EN/HI state persisted in localStorage ('foodbridge_language') + t() helper
     │   └── ThemeContext.jsx        # Light/dark theme state persisted in localStorage ('foodbridge_theme')
     ├── data/
-    │   └── demoSeed.js             # Fictional Bengaluru sample profiles, listings, requests, deliveries, logs
+    │   └── demoSeed.js             # Fictional Bengaluru sample profiles, listings, requests, deliveries, verification events, logs
     ├── i18n/
     │   └── translations.js         # Centralized English (en) & Hindi (hi) translation dictionary by section
     ├── services/
     │   ├── dataService.js          # Unified Demo/Supabase data-access adapter
     │   └── geocodingService.js     # Address autocomplete, reverse geocoding & nearby landmarks
     ├── utils/
-    │   └── formatters.js           # ROLE_META, FOOD_CATEGORIES, DIETARY_OPTIONS, urgency, Haversine distance, image compression
+    │   ├── formatters.js           # ROLE_META, FOOD_CATEGORIES, DIETARY_OPTIONS, urgency, Haversine distance, image compression, delivery status helpers
+    │   └── imageSimilarity.js      # Image validation & Demo Mode CV similarity engine matching Edge Function algorithm
     ├── components/
     │   ├── common/
+    │   │   ├── CameraCaptureModal.jsx # Live camera permission, capture, retake, and JPEG blob submission modal
+    │   │   ├── DeliveryVerificationCard.jsx # Separate delivery_status & image_comparison_status card + signed photo viewer
     │   │   ├── DualRoleWorkspaceBar.jsx # Provider <-> Riding Savior activation CTA & dual-role mode switcher
     │   │   ├── FoodImage.jsx       # Image renderer with fallback placeholder
     │   │   ├── ProtectedRoute.jsx  # Client-side auth & capability route guard (UX only; RLS enforces authz)
     │   │   ├── StatCard.jsx        # KPI StatCard & EmptyState components
-    │   │   ├── StatusBadge.jsx     # Status pill badges for listings, requests, deliveries, verification
+    │   │   ├── StatusBadge.jsx     # Status pill badges for listings, requests, independent delivery/comparison statuses, verification
     │   │   └── VerificationBanner.jsx # Pending/rejected verification notice + demo admin switch shortcut
     │   ├── layout/
     │   │   ├── Navbar.jsx          # Top-left theme toggle, brand, mode badge, nav links, demo role switcher
@@ -153,7 +160,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 - `public.verification_status`: `'pending' | 'verified' | 'rejected'`
 - `public.listing_status`: `'available' | 'requested' | 'reserved' | 'in_transit' | 'completed' | 'expired' | 'cancelled'`
 - `public.request_status`: `'pending' | 'approved' | 'rejected' | 'in_transit' | 'completed' | 'cancelled'`
-- `public.delivery_status`: `'awaiting_volunteer' | 'claimed' | 'picked_up' | 'delivered' | 'cancelled'`
+- `public.delivery_status`: `'awaiting_volunteer' | 'claimed' | 'picked_up' | 'delivered' | 'verified' | 'cancelled'`
 
 ### Tables & Relationships
 1. **`public.profiles`**
@@ -178,15 +185,24 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - `ngo_notes`, `provider_response_note`, `created_at`, `updated_at`
    - Indexes: `idx_food_requests_listing`, `idx_food_requests_ngo`
 4. **`public.delivery_tasks`**
-   - `id` (`uuid`, PK, `default gen_random_uuid()`)
+   - `id` (`uuid`, PK, `default gen_random_uuid()`), `delivery_code` (`text unique`, e.g. `FB-DEL-001`)
    - `listing_id` (`uuid not null`, FK → `public.food_listings(id)`), `request_id` (`uuid not null unique`, FK → `public.food_requests(id)`)
    - `provider_id`, `ngo_id` (`uuid not null`, FK → `public.profiles(id)`), `volunteer_id` (`uuid`, FK → `public.profiles(id) on delete set null`)
-   - `status` (`public.delivery_status default 'awaiting_volunteer'`), `claimed_at`, `picked_up_at`, `delivered_at`, `delivery_notes`, `created_at`, `updated_at`
-   - Indexes: `idx_delivery_tasks_status`, `idx_delivery_tasks_volunteer`
-5. **`public.activity_logs`**
+   - `status` (`public.delivery_status default 'awaiting_volunteer'`)
+   - **Independent Status Columns:**
+     - `delivery_status` (`text not null default 'Pending'`, CHECK `in ('Pending', 'Picked Up', 'Delivered', 'Verified', 'Cancelled')`)
+     - `image_comparison_status` (`text not null default 'Pending'`, CHECK `in ('Pending', 'Processing', 'Matched', 'Review Required', 'Manually Approved', 'Rejected')`)
+   - **Two-Stage Verification Columns:** `rider_photo_path`, `ngo_photo_path`, `rider_verified_at`, `ngo_verified_at`, `ngo_verified_by`, `similarity_score` (`numeric(5,2)`), `comparison_details` (`jsonb`), `comparison_completed_at`, `admin_reviewed_by`, `admin_reviewed_at`, `admin_review_notes`
+   - `claimed_at`, `picked_up_at`, `delivered_at`, `delivery_notes`, `created_at`, `updated_at`
+   - Indexes: `idx_delivery_tasks_status`, `idx_delivery_tasks_volunteer`, `idx_delivery_tasks_delivery_code`, `idx_delivery_tasks_delivery_status`, `idx_delivery_tasks_image_comparison_status`
+5. **`public.verification_settings`**, **`public.delivery_verification_events`**, **`public.notifications`**
+   - `verification_settings`: singleton row (`id = 1`) holding configurable `similarity_threshold` (`numeric(5,2) default 70.00`, editable by Admins).
+   - `delivery_verification_events`: immutable verification audit trail (`delivery_id`, `actor_id`, `event_type`, `delivery_status_after`, `image_comparison_status_after`, `similarity_score`, `notes`, `metadata`, `created_at`).
+   - `notifications`: user notifications (`recipient_id`, `delivery_id`, `type`, `title`, `message`, `is_read`, `created_at`).
+6. **`public.activity_logs`**
    - `id` (`uuid`, PK, `default gen_random_uuid()`), `actor_id` (`uuid`, FK → `public.profiles(id) on delete set null`)
    - `action`, `entity_type`, `entity_id` (`uuid`), `summary` (`text not null`), `created_at`
-6. **`public.user_capabilities`**
+7. **`public.user_capabilities`**
    - `id` (`uuid`, PK, `default gen_random_uuid()`), `user_id` (`uuid not null`, FK → `public.profiles(id) on delete cascade`), `capability` (`public.user_role` CHECK `in ('provider', 'volunteer')`), `activated_at` (`timestamptz`), `unique (user_id, capability)`.
    - Preserves `profiles.role` as the immutable primary registered role while enabling dual-role Provider <-> Volunteer functionality on the same account.
 7. **`public.platform_settings`**
@@ -198,8 +214,10 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 - `public.handle_new_user()` (`security definer`, trigger `on_auth_user_created` on `auth.users`): auto-creates `profiles` row on signup, seeds initial `'provider'`/`'volunteer'` row in `user_capabilities`, blocks self-escalation to `'admin'`, and auto-verifies `'volunteer'` while setting `'provider'`/`'ngo'` to `'pending'`.
 - `public.handle_capability_activation()` (`security definer`, trigger `trg_user_capabilities_after_insert` on `user_capabilities`): moves primary `'volunteer'` accounts to `'pending'` when they activate `'provider'` capability so Admin approval is required before publishing surplus food.
 - `public.enforce_food_listing_update()` (`security definer`, trigger `trg_food_listings_enforce_update` on `food_listings`): blocks `provider_id` transfer and restricts non-owner involved NGOs/volunteers to valid `status` transitions only.
-- RLS helpers (`security definer`): `public.current_user_role()`, `public.current_user_verification_status()`, `public.current_user_rejection_reason()`, `public.is_verified_user()`, `public.is_admin()`, `public.has_capability(target_capability)`.
-- Trusted RPCs (`security definer`): `public.admin_verify_user(target_user_id, new_status, reason)`, `public.activate_user_capability(target_capability)`, `public.get_public_org_summaries(org_ids)`, `public.get_participant_profiles(target_ids)`, `public.get_platform_stats()`.
+- `public.handle_delivery_task_insert()` & `public.enforce_delivery_task_update()` (`security definer` triggers on `delivery_tasks`): assigns `FB-DEL-XXX` codes, prevents direct browser tampering with `image_comparison_status`, photo paths, scores, or `Verified` state, and requires `submit_rider_handover_proof` for `Delivered`.
+- RLS helpers (`security definer`): `public.current_user_role()`, `public.current_user_verification_status()`, `public.current_user_rejection_reason()`, `public.is_verified_user()`, `public.is_admin()`, `public.has_capability(target_capability)`, `public.can_access_delivery_verification_object(object_name, operation)`.
+- Trusted RPCs (`security definer`): `public.admin_verify_user`, `public.activate_user_capability`, `public.get_public_org_summaries`, `public.get_participant_profiles`, `public.get_platform_stats`, `public.submit_rider_handover_proof`, `public.submit_ngo_received_proof`, `public.complete_delivery_image_comparison` (`service_role` only), `public.admin_review_delivery_verification`, `public.update_similarity_threshold`, `public.mark_notification_read`.
+- **Supabase Edge Function:** `supabase/functions/compare-delivery-images/index.ts` downloads both private verification images, computes CV color/spatial/structure similarity against `verification_settings.similarity_threshold`, and invokes `complete_delivery_image_comparison`.
 
 ### RLS Policies & Storage
 - **Table Privileges (`GRANT`s):** Explicit `GRANT USAGE ON SCHEMA public`, `SELECT` on `food_listings` for `anon`, and scoped `SELECT`/`INSERT`/`UPDATE`/`DELETE` privileges for `authenticated` across all 6 tables + RPCs.
@@ -210,6 +228,10 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
   - `food_requests`: SELECT restricted to involved NGO, listing provider, `has_capability('volunteer')`, or admin; INSERT restricted to verified `ngo`; UPDATE restricted to NGO owner, listing provider, assigned volunteer, or admin.
   - `delivery_tasks`: SELECT restricted to participants, `has_capability('volunteer')`, or admin; INSERT restricted to provider or admin; UPDATE allows verified `has_capability('volunteer')` (or non-rejected primary `'volunteer'` awaiting Provider upgrade approval) with `provider_id <> auth.uid()` to claim unassigned `awaiting_volunteer` tasks or update own tasks; `chk_delivery_volunteer_not_provider` enforces `volunteer_id is null or volunteer_id <> provider_id`.
   - `activity_logs`: SELECT restricted to `public.is_admin()`; INSERT allowed for authenticated `actor_id = auth.uid() or public.is_admin()`.
+- **Storage Buckets:**
+  - `food-images` (`public = true`). Public SELECT; authenticated INSERT; owner DELETE (`owner = auth.uid()`).
+  - `delivery-verification` (`public = false`, 5 MB limit, `image/jpeg | image/png | image/webp`). Private bucket organized as `<delivery_id>/rider/handover.jpg` and `<delivery_id>/ngo/received.jpg`; scoped via `can_access_delivery_verification_object()` so only the assigned Riding Saviour, receiving NGO, and Admins can read via short-lived signed URLs (`createSignedUrl`), and only the assigned party can upload at the valid stage.
+- **Realtime:** `supabase_realtime` publication enabled for `public.delivery_tasks` and `public.notifications`.
   - `platform_settings`: SELECT allowed publicly (`using (true)`) for methodology transparency; INSERT/UPDATE/DELETE restricted to `public.is_admin()`.
 - **Storage Bucket:** `food-images` (`public = true`). Public SELECT; authenticated INSERT; owner DELETE (`owner = auth.uid()`).
 
@@ -243,6 +265,11 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 | Auth, Signup & hCaptcha | Complete (Code) | `src/pages/AuthPage.jsx`, `src/context/AuthContext.jsx`, `src/services/dataService.js` | Email/password auth, role onboarding, map pin picker, hCaptcha in Live Mode, 1-click Demo personas. |
 | Dark / Light Theme Toggle | Complete (Code) | `src/context/ThemeContext.jsx`, `src/components/layout/Navbar.jsx`, `src/index.css` | Top-left navbar toggle button persisting `'light'`/`'dark'` in `localStorage` (`foodbridge_theme`). |
 | Bilingual EN ↔ हिंदी Switching | Complete (Code) | `src/i18n/translations.js`, `src/context/LanguageContext.jsx`, `src/components/layout/Navbar.jsx`, `index.html`, `tailwind.config.js` | Top-left `EN | हिंदी` toggle with `localStorage` persistence (`foodbridge_language`), Noto Sans Devanagari typography, and centralized `t(key, vars)` across all pages/components. |
+| Provider Surplus Management | Complete (Code + SQL) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js`, `src/components/common/FoodImage.jsx`, `src/components/common/VerificationBanner.jsx` | Create, edit (`updateListing`), expire, delete listings; optional photo upload with preview/remove (`image_url: null` when omitted); verification status badge, rejection reason display, and unverified publish lock. |
+| NGO Request & Tracking Flow | Complete (Code + SQL) | `src/pages/NgoDashboard.jsx`, `src/components/ngo/RequestFoodModal.jsx`, `src/components/common/CameraCaptureModal.jsx` | Submit portion/delivery requests, track route map, confirm self-pickup receipt, view Riding Saviour handover photo via signed URL, and capture received-food photo (**Confirm Food Received**) to trigger backend comparison. |
+| Riding Savior Logistics | Complete (Code + SQL) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js`, `src/components/common/CameraCaptureModal.jsx` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up, and capture mandatory handover photo (**Submit Handover Proof**). |
+| Two-Stage Camera Verification | Complete (Code + SQL + Edge Function) | `supabase/migrations/20261212_two_stage_camera_verification.sql`, `supabase/functions/compare-delivery-images/index.ts`, `src/utils/imageSimilarity.js`, `src/components/common/DeliveryVerificationCard.jsx`, `src/pages/AdminDashboard.jsx` | Independent `delivery_status` and `image_comparison_status` columns and UI badges, private `delivery-verification` storage bucket, backend CV comparison with configurable threshold, Admin side-by-side manual inspection & approval/rejection, audit trail, notifications, and Realtime sync across all 4 portals. |
+| Admin Verification & Oversight | Complete (Code + SQL) | `src/pages/AdminDashboard.jsx`, `src/services/dataService.js`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, `supabase/migrations/20261212_two_stage_camera_verification.sql` | Filter by status & role, inspect full profile details modal, approve or reject with mandatory reason via `admin_verify_user` RPC, inspect delivery verification photos, configure similarity threshold, approve/reject manual reviews, category serving bars, live activity feed, expire listings. |
 | Provider Surplus Management | Implemented (Code + Migration; apply to Live DB) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js`, `src/components/common/FoodImage.jsx`, `src/components/common/VerificationBanner.jsx`, `supabase/migrations/20261212_food_preparation_type.sql` | Create/edit listings with required Raw/Cooked Food classification, plus expire/delete and optional photo upload. Existing rows are left unclassified until a provider explicitly selects a type. |
 | NGO Request & Tracking Flow | Complete (Code) | `src/pages/NgoDashboard.jsx`, `src/components/ngo/RequestFoodModal.jsx` | Submit portion/delivery requests, track route map, confirm self-pickup receipt. |
 | Riding Savior Logistics | Complete (Code) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up & delivered. |
@@ -298,6 +325,12 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - Diagnosed live Supabase `42501 permission denied for table food_listings` (missing PostgreSQL table `GRANT`s on `public.food_listings` and sibling tables, plus `profiles` RLS blocking joined `provider:profiles!provider_id(*)` reads) and fixed `AdminDashboard.jsx` missing imports (`getProfileCapabilities`, `CAPABILITY_META`).
    - Added `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` and synchronized `supabase/schema.sql` with: `GRANT`s for `anon`/`authenticated`/`service_role`, `profiles.rejection_reason`, `admin_verify_user` & `activate_user_capability` `SECURITY DEFINER` RPCs, `handle_capability_activation` trigger (requiring Admin verification when a Riding Savior activates Provider capability), `enforce_food_listing_update` trigger, and safe `get_public_org_summaries` / `get_participant_profiles` / `get_platform_stats` RPCs.
    - Updated `src/services/dataService.js`, `src/context/AuthContext.jsx`, `src/pages/AdminDashboard.jsx` (role filter, profile review modal, mandatory rejection reason modal, error handling), `src/pages/ProviderDashboard.jsx` (header verification badge & unverified publish lock), `src/pages/ProfilePage.jsx`, `src/components/common/VerificationBanner.jsx` (rejection reason display), `src/App.jsx` (`/admin` route redirect to `/dashboard/admin`), `src/components/layout/Footer.jsx` (Admin Console link), `src/components/common/ProtectedRoute.jsx` (clear Admin Access Required guidance for non-admins), `src/pages/AuthPage.jsx` (Live Mode Admin Console sign-in guidance), and `src/i18n/translations.js` (EN/HI).
+9. **2026-12-12 — Two-Stage Camera Verification with Separate Delivery & Image Comparison Statuses**
+   - Implemented independent `delivery_status` (`Pending | Picked Up | Delivered | Verified | Cancelled`) and `image_comparison_status` (`Pending | Processing | Matched | Review Required | Manually Approved | Rejected`) columns on `public.delivery_tasks` and across all frontend portals, ensuring neither overwrites the other.
+   - Added `supabase/migrations/20261212_two_stage_camera_verification.sql` (synchronized into `supabase/schema.sql`) with: `delivery_code` (`FB-DEL-XXX`), private `delivery-verification` Storage bucket (`5 MB`, JPEG/PNG/WebP), `can_access_delivery_verification_object` storage RLS helper, `enforce_delivery_task_update()` trigger blocking unauthorized status/score tampering, `verification_settings`, `delivery_verification_events`, `notifications`, Realtime publication on `delivery_tasks`/`notifications`, and `SECURITY DEFINER` RPCs (`submit_rider_handover_proof`, `submit_ngo_received_proof`, `complete_delivery_image_comparison`, `admin_review_delivery_verification`, `update_similarity_threshold`, `mark_notification_read`).
+   - Built Supabase Edge Function `supabase/functions/compare-delivery-images/index.ts` (pure-JS JPEG/PNG CV comparison for food color/appearance, spatial container layout, and edge structure) and matching Demo Mode simulator `src/utils/imageSimilarity.js`.
+   - Added `CameraCaptureModal.jsx` (live `getUserMedia` camera permission, capture, retake, validation, stream cleanup, fallback file camera input), `DeliveryVerificationCard.jsx` (separate badges, signed-URL photo viewer, similarity score & non-conclusive disclaimer), and updated `StatusBadge.jsx`, `dataService.js`, `formatters.js`, `demoSeed.js`, `VolunteerDashboard.jsx` (**Submit Handover Proof**), `NgoDashboard.jsx` (**Food Delivery / Received Orders** + **Confirm Food Received** + notifications), `ProviderDashboard.jsx` (delivery & verification tracking), `AdminDashboard.jsx` (threshold configuration + side-by-side manual inspection modal), `translations.js` (EN/HI parity), and `SUPABASE_SETUP.md`.
+   - Verified with `npm.cmd run build` and Vite SSR Demo Mode scenario verification covering Stage 1 handover proof, Stage 2 Matched & Review Required flows, Admin manual approve/reject, threshold updates, and 574-key EN/HI parity.
 9. **2026-12-12 — CO₂ Calculation Methodology Disclosure & Centralized Emission Factor Configuration**
    - Added `supabase/migrations/20261212_platform_settings_co2_factor.sql` and synchronized `supabase/schema.sql` with `public.platform_settings` (`key = 'co2_factor_per_meal'`, seeded idempotently to `1.15`), public SELECT / admin-only write RLS policies, and an updated `public.get_platform_stats()` RPC that reads the factor from `public.platform_settings` and returns `co2FactorPerMeal`.
    - Updated `src/services/dataService.js` (`getCo2FactorPerMeal()` + `getPlatformStats()`) so Live Mode (both RPC and JS fallback) reads from `public.platform_settings`, while Demo Mode and DB-failure fallbacks safely use `CO2_FACTOR_PER_MEAL` (`1.15`) from `src/config/impact.js`.
@@ -373,6 +406,12 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ## L. Latest Project State
 
+- **Last Verified Working State:** Two-stage camera verification implemented across Frontend, PostgreSQL schema/migration, private Storage policies, and Supabase Edge Function with independent `delivery_status` and `image_comparison_status` fields.
+- **Most Recent Completed Task:** Added `20261212_two_stage_camera_verification.sql`, synchronized `schema.sql`, created `compare-delivery-images` Edge Function, `CameraCaptureModal.jsx`, `DeliveryVerificationCard.jsx`, `imageSimilarity.js`, updated all 4 role dashboards + `dataService.js` + `StatusBadge.jsx` + `translations.js` (EN/HI), and verified production build + Demo Mode scenario tests.
+- **Current Known Issues:** Live Supabase database requires executing `20261211_fix_verification_and_food_listings_permissions.sql` and `20261212_two_stage_camera_verification.sql` in Supabase SQL Editor and deploying `supabase/functions/compare-delivery-images`; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
+- **Current Git State:** Branch `KamalTesting` (uncommitted implementation of two-stage camera verification).
+- **Last Validation Performed:** `npm.cmd run build` and Vite SSR Demo Mode end-to-end scenario tests (`verify_two_stage.mjs`) verifying Stage 1 handover proof, Stage 2 matched & review-required comparisons, Admin manual approve/reject, threshold config, and 574-key EN/HI parity.
+- **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261212_two_stage_camera_verification.sql` (and `20261211_fix_verification_and_food_listings_permissions.sql` if not yet applied) in Supabase SQL Editor, deploy `supabase functions deploy compare-delivery-images`, and test the two-stage camera verification flow end-to-end against Live Supabase.
 - **Last Verified Working State:** Implemented `public.platform_settings` (`co2_factor_per_meal = 1.15`) as the Live Mode single source of truth for CO₂ factor configuration, wired `dataService.getPlatformStats()` (RPC + JS fallback) and `AdminDashboard.jsx` disclosure to the active factor, and preserved Demo Mode / DB-outage fallback (`CO2_FACTOR_PER_MEAL = 1.15`).
 - **Most Recent Completed Task:** Added `supabase/migrations/20261212_platform_settings_co2_factor.sql`, synchronized `supabase/schema.sql`, updated `src/config/impact.js`, `src/services/dataService.js`, `src/pages/AdminDashboard.jsx`, and `PROJECT_CONTEXT.md`, and verified factor propagation across RPC, JS fallback, Demo Mode, and SSR EN/HI disclosure rendering.
 - **Current Known Issues:** Live Supabase database requires executing `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` and `supabase/migrations/20261212_platform_settings_co2_factor.sql` in Supabase SQL Editor; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured; `npm run build` (`vite 7.3.8` on Node `v26.14.0`) stalled in the sandboxed workspace and needs local verification.
