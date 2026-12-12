@@ -89,12 +89,16 @@ Project_FoodBridge/
 │       ├── 20261211_dual_role_capabilities.sql # Additive dual-role user_capabilities migration + RLS + schema reload
 │       ├── 20261211_fix_verification_and_food_listings_permissions.sql # Table GRANTs, rejection_reason, admin_verify_user RPC, safe partner RPCs & tightened RLS
 │       └── 20261212_two_stage_camera_verification.sql # Independent delivery_status & image_comparison_status, private delivery-verification bucket, audit & notifications
+│       └── 20261212_platform_settings_co2_factor.sql # Additive platform_settings table (co2_factor_per_meal = 1.15), RLS & updated get_platform_stats() RPC
+│       └── 20261212_food_preparation_type.sql # Nullable legacy-safe Raw/Cooked classification + insert/update trigger
 └── src/
     ├── App.jsx                     # ThemeProvider, AuthProvider, BrowserRouter, route definitions
     ├── main.jsx                    # React 18 root mount
     ├── index.css                   # Tailwind layers, component classes, dark-mode surface overrides
     ├── lib/
     │   └── supabase.js             # Safe Supabase client initialization & isSupabaseConfigured check
+    ├── config/
+    │   └── impact.js               # Demo Mode & DB-failure fallback CO2_FACTOR_PER_MEAL (1.15 kg CO2e/serving)
     ├── context/
     │   ├── AuthContext.jsx         # Session, profile state, demo persona switching, signIn/signUp/signOut
     │   ├── LanguageContext.jsx     # Bilingual EN/HI state persisted in localStorage ('foodbridge_language') + t() helper
@@ -168,7 +172,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 2. **`public.food_listings`**
    - `id` (`uuid`, PK, `default gen_random_uuid()`)
    - `provider_id` (`uuid not null`, FK → `public.profiles(id) on delete cascade`)
-   - `title`, `description`, `category` (CHECK: `'Cooked Meals'`, `'Bakery & Bread'`, `'Produce & Groceries'`, `'Packaged / Dry'`), `dietary_tags` (`text[]`)
+   - `title`, `description`, `food_preparation_type` (`'raw' | 'cooked'`, nullable only for pre-migration legacy rows), `category` (CHECK: `'Cooked Meals'`, `'Bakery & Bread'`, `'Produce & Groceries'`, `'Packaged / Dry'`), `dietary_tags` (`text[]`)
    - `quantity_value` (`numeric(10,2) > 0`), `quantity_unit` (`text default 'meals'`), `servings_estimate` (`integer > 0`)
    - `prepared_at`, `expires_at` (`timestamptz`), `pickup_address` (`text not null`), `latitude` (`double precision not null`), `longitude` (`double precision not null`), `pickup_instructions`, `image_url`
    - `status` (`public.listing_status not null default 'available'`), `created_at`, `updated_at`
@@ -201,6 +205,9 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 7. **`public.user_capabilities`**
    - `id` (`uuid`, PK, `default gen_random_uuid()`), `user_id` (`uuid not null`, FK → `public.profiles(id) on delete cascade`), `capability` (`public.user_role` CHECK `in ('provider', 'volunteer')`), `activated_at` (`timestamptz`), `unique (user_id, capability)`.
    - Preserves `profiles.role` as the immutable primary registered role while enabling dual-role Provider <-> Volunteer functionality on the same account.
+7. **`public.platform_settings`**
+   - `key` (`text`, PK), `numeric_value` (`numeric(10, 4) not null check (numeric_value >= 0)`), `description` (`text`), `updated_at` (`timestamptz`).
+   - Seeded idempotently with `key = 'co2_factor_per_meal'`, `numeric_value = 1.15` (unvalidated platform estimation assumption) as the single database source of truth for Live Mode CO₂ calculations.
 
 ### Database Functions & Triggers
 - `public.set_updated_at()` + triggers on `profiles`, `food_listings`, `food_requests`, `delivery_tasks`.
@@ -214,7 +221,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ### RLS Policies & Storage
 - **Table Privileges (`GRANT`s):** Explicit `GRANT USAGE ON SCHEMA public`, `SELECT` on `food_listings` for `anon`, and scoped `SELECT`/`INSERT`/`UPDATE`/`DELETE` privileges for `authenticated` across all 6 tables + RPCs.
-- **RLS enabled** on all 6 tables:
+- **RLS enabled** on all 7 tables:
   - `profiles`: SELECT restricted to `id = auth.uid() OR public.is_admin()`; UPDATE restricts non-admins from changing `role`, `verification_status`, or `rejection_reason`.
   - `user_capabilities`: SELECT restricted to `user_id = auth.uid() OR public.is_admin()`; INSERT restricted to non-rejected `'provider'` / `'volunteer'` activating `'provider'` or `'volunteer'` for `auth.uid()`; explicit `grant select, insert on public.user_capabilities to authenticated`.
   - `food_listings`: SELECT allows `'available'`, `'requested'`, `'completed'`, owner (`provider_id = auth.uid()`), admin, involved NGO, or Riding Savior; INSERT restricted to verified `has_capability('provider')`; UPDATE restricted to verified `provider_id = auth.uid()`, admin, involved NGO (`pending`/`approved`/`completed`), or assigned volunteer (`claimed`/`picked_up`/`delivered`) with column-level protection via `enforce_food_listing_update()`; DELETE restricted to owner or admin.
@@ -225,6 +232,8 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
   - `food-images` (`public = true`). Public SELECT; authenticated INSERT; owner DELETE (`owner = auth.uid()`).
   - `delivery-verification` (`public = false`, 5 MB limit, `image/jpeg | image/png | image/webp`). Private bucket organized as `<delivery_id>/rider/handover.jpg` and `<delivery_id>/ngo/received.jpg`; scoped via `can_access_delivery_verification_object()` so only the assigned Riding Saviour, receiving NGO, and Admins can read via short-lived signed URLs (`createSignedUrl`), and only the assigned party can upload at the valid stage.
 - **Realtime:** `supabase_realtime` publication enabled for `public.delivery_tasks` and `public.notifications`.
+  - `platform_settings`: SELECT allowed publicly (`using (true)`) for methodology transparency; INSERT/UPDATE/DELETE restricted to `public.is_admin()`.
+- **Storage Bucket:** `food-images` (`public = true`). Public SELECT; authenticated INSERT; owner DELETE (`owner = auth.uid()`).
 
 ### Required & Optional Environment Variable Names
 - `VITE_SUPABASE_URL` (required for Live Mode)
@@ -252,7 +261,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 | Feature | Status | Important Files | Details |
 |---|---|---|---|
 | Landing & Impact Overview | Complete (Code) | `src/pages/LandingPage.jsx` | Hero, live map preview, platform KPIs, 1-click Demo Mode role access, 4-step workflow. |
-| Surplus Discovery & Filtering | Complete (Code) | `src/pages/ExplorePage.jsx`, `src/components/map/FoodBridgeMap.jsx` | Split/list/map views, category/veg/urgency/radius filters, GPS & area search distance sorting. |
+| Surplus Discovery & Filtering | Implemented (Code; migration pending on Live DB) | `src/pages/ExplorePage.jsx`, `src/pages/NgoDashboard.jsx`, `src/components/map/FoodBridgeMap.jsx` | Split/list/map views, category/food-preparation/veg/urgency/radius filters, GPS & area search distance sorting. Raw and cooked views are mutually exclusive; unclassified legacy rows have their own view. |
 | Auth, Signup & hCaptcha | Complete (Code) | `src/pages/AuthPage.jsx`, `src/context/AuthContext.jsx`, `src/services/dataService.js` | Email/password auth, role onboarding, map pin picker, hCaptcha in Live Mode, 1-click Demo personas. |
 | Dark / Light Theme Toggle | Complete (Code) | `src/context/ThemeContext.jsx`, `src/components/layout/Navbar.jsx`, `src/index.css` | Top-left navbar toggle button persisting `'light'`/`'dark'` in `localStorage` (`foodbridge_theme`). |
 | Bilingual EN ↔ हिंदी Switching | Complete (Code) | `src/i18n/translations.js`, `src/context/LanguageContext.jsx`, `src/components/layout/Navbar.jsx`, `index.html`, `tailwind.config.js` | Top-left `EN | हिंदी` toggle with `localStorage` persistence (`foodbridge_language`), Noto Sans Devanagari typography, and centralized `t(key, vars)` across all pages/components. |
@@ -261,6 +270,10 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 | Riding Savior Logistics | Complete (Code + SQL) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js`, `src/components/common/CameraCaptureModal.jsx` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up, and capture mandatory handover photo (**Submit Handover Proof**). |
 | Two-Stage Camera Verification | Complete (Code + SQL + Edge Function) | `supabase/migrations/20261212_two_stage_camera_verification.sql`, `supabase/functions/compare-delivery-images/index.ts`, `src/utils/imageSimilarity.js`, `src/components/common/DeliveryVerificationCard.jsx`, `src/pages/AdminDashboard.jsx` | Independent `delivery_status` and `image_comparison_status` columns and UI badges, private `delivery-verification` storage bucket, backend CV comparison with configurable threshold, Admin side-by-side manual inspection & approval/rejection, audit trail, notifications, and Realtime sync across all 4 portals. |
 | Admin Verification & Oversight | Complete (Code + SQL) | `src/pages/AdminDashboard.jsx`, `src/services/dataService.js`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, `supabase/migrations/20261212_two_stage_camera_verification.sql` | Filter by status & role, inspect full profile details modal, approve or reject with mandatory reason via `admin_verify_user` RPC, inspect delivery verification photos, configure similarity threshold, approve/reject manual reviews, category serving bars, live activity feed, expire listings. |
+| Provider Surplus Management | Implemented (Code + Migration; apply to Live DB) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js`, `src/components/common/FoodImage.jsx`, `src/components/common/VerificationBanner.jsx`, `supabase/migrations/20261212_food_preparation_type.sql` | Create/edit listings with required Raw/Cooked Food classification, plus expire/delete and optional photo upload. Existing rows are left unclassified until a provider explicitly selects a type. |
+| NGO Request & Tracking Flow | Complete (Code) | `src/pages/NgoDashboard.jsx`, `src/components/ngo/RequestFoodModal.jsx` | Submit portion/delivery requests, track route map, confirm self-pickup receipt. |
+| Riding Savior Logistics | Complete (Code) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up & delivered. |
+| Admin Verification & Oversight | Complete (Code + SQL) | `src/pages/AdminDashboard.jsx`, `src/config/impact.js`, `src/services/dataService.js`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` | Filter by status & role, inspect full profile details modal, approve or reject with mandatory reason via `admin_verify_user` RPC, category serving bars, live activity feed, expire listings, and bilingual CO₂ Calculation Methodology disclosure. |
 | Geocoding & Unified Maps | Complete (Code) | `src/components/map/FoodBridgeMap.jsx`, `src/services/geocodingService.js` | CARTO/OSM tiles, Photon/Nominatim/Geoapify search & reverse geocoding, `ResizeObserver` invalidateSize. |
 | Dual-Role Capabilities (`Provider` ↔ `Riding Savior`) | Complete (Code + SQL) | `supabase/migrations/20261211_dual_role_capabilities.sql`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, `src/components/common/DualRoleWorkspaceBar.jsx`, `src/services/dataService.js`, `src/utils/formatters.js` | Persistent `user_capabilities` table preserving `profiles.role`, one-click activation, Admin verification requirement when a Riding Savior activates Provider capability, unified EN/HI mode switcher, and self-delivery prevention. |
 | Live Supabase End-to-End | Partially Verified | `supabase/schema.sql`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, `src/lib/supabase.js` | Anon REST probe confirmed `42501 permission denied for table food_listings` (and missing table `GRANT`s on all 6 tables) on the live project before running the migration; execute `20261211_fix_verification_and_food_listings_permissions.sql` in Supabase SQL Editor and re-test live authenticated flows. |
@@ -318,6 +331,17 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - Built Supabase Edge Function `supabase/functions/compare-delivery-images/index.ts` (pure-JS JPEG/PNG CV comparison for food color/appearance, spatial container layout, and edge structure) and matching Demo Mode simulator `src/utils/imageSimilarity.js`.
    - Added `CameraCaptureModal.jsx` (live `getUserMedia` camera permission, capture, retake, validation, stream cleanup, fallback file camera input), `DeliveryVerificationCard.jsx` (separate badges, signed-URL photo viewer, similarity score & non-conclusive disclaimer), and updated `StatusBadge.jsx`, `dataService.js`, `formatters.js`, `demoSeed.js`, `VolunteerDashboard.jsx` (**Submit Handover Proof**), `NgoDashboard.jsx` (**Food Delivery / Received Orders** + **Confirm Food Received** + notifications), `ProviderDashboard.jsx` (delivery & verification tracking), `AdminDashboard.jsx` (threshold configuration + side-by-side manual inspection modal), `translations.js` (EN/HI parity), and `SUPABASE_SETUP.md`.
    - Verified with `npm.cmd run build` and Vite SSR Demo Mode scenario verification covering Stage 1 handover proof, Stage 2 Matched & Review Required flows, Admin manual approve/reject, threshold updates, and 574-key EN/HI parity.
+9. **2026-12-12 — CO₂ Calculation Methodology Disclosure & Centralized Emission Factor Configuration**
+   - Added `supabase/migrations/20261212_platform_settings_co2_factor.sql` and synchronized `supabase/schema.sql` with `public.platform_settings` (`key = 'co2_factor_per_meal'`, seeded idempotently to `1.15`), public SELECT / admin-only write RLS policies, and an updated `public.get_platform_stats()` RPC that reads the factor from `public.platform_settings` and returns `co2FactorPerMeal`.
+   - Updated `src/services/dataService.js` (`getCo2FactorPerMeal()` + `getPlatformStats()`) so Live Mode (both RPC and JS fallback) reads from `public.platform_settings`, while Demo Mode and DB-failure fallbacks safely use `CO2_FACTOR_PER_MEAL` (`1.15`) from `src/config/impact.js`.
+   - Added a bilingual (EN/HI) **CO₂ Calculation Methodology** disclosure to `src/pages/AdminDashboard.jsx` (bound dynamically to `stats?.co2FactorPerMeal ?? CO2_FACTOR_PER_MEAL`) and added corresponding translation keys under `admin` in `src/i18n/translations.js`.
+   - Preserved existing KPI calculations (`Math.round(totalMealsRescued * factor)`), Demo Mode `1,240`-meal baseline, and Live Mode database-only completed servings behavior.
+9. **2026-12-12 — Mandatory Raw/Cooked Food Classification**
+   - Added a required, no-default Raw/Cooked radio selection to the provider listing form and service validation; existing listings opened for edit require an explicit selection before saving.
+   - Added mutually exclusive Raw Food, Cooked Food, and Unclassified legacy filters to Explore and the NGO discovery view, with matching EN/HI labels and classification badges.
+   - Added nullable `food_preparation_type` plus a constraint, index, and trigger to `supabase/schema.sql`; added the additive migration `supabase/migrations/20261212_food_preparation_type.sql`. Existing records remain `NULL` rather than being guessed into a category; new inserts must provide an allowed value and typed records cannot be reset to NULL.
+   - Annotated only known demo seed examples and retained the ambiguous packaged dry sample as unclassified.
+    - `npm.cmd run build` completed successfully (with the existing large-chunk advisory). Changes were pushed to branch `KaranTesting-` in commit `0b02ae3`; the local Demo Mode dev server is available at `http://127.0.0.1:5173/`.
 
 ---
 
@@ -334,6 +358,8 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - End-to-end Supabase signup, RLS behavior, `food-images` uploads, and Vercel production deployment have not been executed or verified in this workspace.
 5. **Known Concurrency Limitation:**
    - Listing requests and approvals do not yet enforce atomic remaining-servings decrement for partial multi-NGO requests.
+6. **Legacy Listing Classification:**
+   - Rows predating `food_preparation_type` remain unclassified. They appear in the All and dedicated Unclassified views, and are excluded from both Raw and Cooked filters until a provider explicitly classifies them. Apply `supabase/migrations/20261212_food_preparation_type.sql` to a live database before publishing new listings.
 
 ---
 
@@ -345,6 +371,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ### Pending Implementation (P1)
 - Provision a Supabase project, apply `supabase/schema.sql`, configure `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_HCAPTCHA_SITE_KEY`), and test every role workflow end-to-end.
+- Apply `supabase/migrations/20261212_food_preparation_type.sql` to existing live databases; review legacy unclassified listings with providers before assigning types.
 - Verify `food-images` Storage upload/retrieval and Admin promotion via `supabase/seed.sql`.
 
 ### Improvements & Future Features (P2–P4)
@@ -366,6 +393,14 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - Never hardcode new UI strings in components; add keys under matching sections in both `translations.en` and `translations.hi` in `src/i18n/translations.js`, and render via `const { t } = useLanguage(); t('section.key', { var })`.
    - `LanguageContext.jsx` exposes `{ language, setLanguage, toggleLanguage, t }`, persists `'en' | 'hi'` in `localStorage` (`foodbridge_language`), sets `document.documentElement.lang`, and falls back to `translations.en` if a key is missing.
    - Never translate internal DB enums, column names, route paths, or `localStorage` schema keys; translate only presentation labels at the UI layer.
+7. **CO₂ Prevented Calculation Methodology, Configuration Architecture & Limitations:**
+   - **Formula & Units:** `CO₂ Prevented (kg CO₂e) = Total Meals Rescued × Factor`, where `Total Meals Rescued` is the sum of `servings_estimate` across `food_listings` with `status = 'completed'`, rounded to the nearest whole kilogram (`Math.round(...)` in JS and `round(...)::bigint` in SQL).
+   - **Emission Factor Assumption:** The default factor `1.15` kg CO₂e per rescued serving is the current configurable platform estimation assumption and **has not been independently validated**.
+   - **Single Source of Truth Architecture:**
+     - **Live Supabase Mode:** `public.platform_settings` (`key = 'co2_factor_per_meal'`) is the single database source of truth. `public.get_platform_stats()` reads `numeric_value` from `platform_settings` and returns both `co2PreventedKg` and `co2FactorPerMeal`. If the RPC fails temporarily, `dataService.getPlatformStats()` falls back to JS calculation using `dataService.getCo2FactorPerMeal()` (which also queries `public.platform_settings`). `AdminDashboard.jsx` renders `stats?.co2FactorPerMeal ?? CO2_FACTOR_PER_MEAL` so the disclosure always reflects the active factor used.
+     - **Demo Mode & DB-Failure Fallback:** Because Demo Mode runs completely offline without Supabase, `CO2_FACTOR_PER_MEAL = 1.15` in `src/config/impact.js` serves as the offline Demo Mode default and emergency DB-failure fallback, matching the initial migration seed (`1.15`).
+   - **Demo Mode vs. Live Mode Baseline:** Demo Mode (`isSupabaseConfigured === false`) adds a `1,240`-meal historical baseline to completed demo listings; Live Supabase Mode sums only completed `food_listings.servings_estimate` rows from PostgreSQL without any baseline.
+   - **Methodology Limitations:** Using estimated serving counts (`servings_estimate`) with a single flat factor is an approximation; actual avoided emissions depend on actual food weight, food category (e.g., meat/dairy vs. grains/produce), transport distance, cold-chain/storage energy, and the counterfactual disposal method (landfill, composting, incineration).
 
 ---
 
@@ -377,3 +412,15 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 - **Current Git State:** Branch `KamalTesting` (uncommitted implementation of two-stage camera verification).
 - **Last Validation Performed:** `npm.cmd run build` and Vite SSR Demo Mode end-to-end scenario tests (`verify_two_stage.mjs`) verifying Stage 1 handover proof, Stage 2 matched & review-required comparisons, Admin manual approve/reject, threshold config, and 574-key EN/HI parity.
 - **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261212_two_stage_camera_verification.sql` (and `20261211_fix_verification_and_food_listings_permissions.sql` if not yet applied) in Supabase SQL Editor, deploy `supabase functions deploy compare-delivery-images`, and test the two-stage camera verification flow end-to-end against Live Supabase.
+- **Last Verified Working State:** Implemented `public.platform_settings` (`co2_factor_per_meal = 1.15`) as the Live Mode single source of truth for CO₂ factor configuration, wired `dataService.getPlatformStats()` (RPC + JS fallback) and `AdminDashboard.jsx` disclosure to the active factor, and preserved Demo Mode / DB-outage fallback (`CO2_FACTOR_PER_MEAL = 1.15`).
+- **Most Recent Completed Task:** Added `supabase/migrations/20261212_platform_settings_co2_factor.sql`, synchronized `supabase/schema.sql`, updated `src/config/impact.js`, `src/services/dataService.js`, `src/pages/AdminDashboard.jsx`, and `PROJECT_CONTEXT.md`, and verified factor propagation across RPC, JS fallback, Demo Mode, and SSR EN/HI disclosure rendering.
+- **Current Known Issues:** Live Supabase database requires executing `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` and `supabase/migrations/20261212_platform_settings_co2_factor.sql` in Supabase SQL Editor; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured; `npm run build` (`vite 7.3.8` on Node `v26.14.0`) stalled in the sandboxed workspace and needs local verification.
+- **Current Git State:** Branch `KapsTesting` (local modifications for CO₂ methodology disclosure and `platform_settings` single-source configuration).
+- **Last Validation Performed:** Controlled runtime verification (`esbuild` + Node assertions) of default (`1.15`) and updated (`2.0` / `1.4`) factor propagation across Live RPC, Live JS fallback, DB-failure fallback, Demo Mode, and `AdminDashboard` EN/HI SSR rendering; `npm run build` did not complete in this environment.
+- **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` and `supabase/migrations/20261212_platform_settings_co2_factor.sql` in Supabase SQL Editor, run `npm run build` locally, and verify the Admin Dashboard disclosure in light/dark themes and desktop/mobile viewports.
+- **Last Verified Working State:** Raw/Cooked classification production build completed successfully; Demo Mode app started locally. A manual provider-to-NGO workflow walkthrough has not yet been performed.
+- **Most Recent Completed Task:** Implemented mandatory Raw/Cooked listing classification, safe unclassified handling for old rows, the Supabase migration, bilingual UI labels and NGO discovery filters; pushed to `KaranTesting-` as commit `0b02ae3`.
+- **Current Known Issues:** Apply `supabase/migrations/20261212_food_preparation_type.sql` to existing live databases before publishing classified listings; older listings remain unclassified pending provider review. Live Supabase also requires the prior `20261211_fix_verification_and_food_listings_permissions.sql` migration; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
+- **Current Git State:** Branch `KaranTesting-`, tracking `origin/KaranTesting-`, at commit `0b02ae3` (classification change pushed).
+- **Last Validation Performed:** `npm.cmd run build` passed; `git diff --cached --check` passed. The Vite dev server started at `http://127.0.0.1:5173/`; no browser walkthrough was performed.
+- **Exact Next Recommended Development Task:** Apply the classification migration to the live database after review, then walk through provider creation/edit and NGO Raw/Cooked/Unclassified filtering in Demo and Live modes.

@@ -83,6 +83,9 @@ create table if not exists public.food_listings (
   provider_id uuid not null references public.profiles(id) on delete cascade,
   title text not null,
   description text not null,
+  food_preparation_type text,
+  constraint food_listings_preparation_type_check
+    check (food_preparation_type in ('raw', 'cooked')),
   category text not null check (category in ('Cooked Meals', 'Bakery & Bread', 'Produce & Groceries', 'Packaged / Dry')),
   dietary_tags text[] not null default '{}',
   quantity_value numeric(10, 2) not null check (quantity_value > 0),
@@ -102,10 +105,47 @@ create table if not exists public.food_listings (
 
 alter table public.food_listings
   add column if not exists prepared_at timestamptz default now();
+-- Additive migration support: old rows stay NULL until a provider classifies them.
+alter table public.food_listings
+  add column if not exists food_preparation_type text;
+
+do $$ begin
+  alter table public.food_listings
+    add constraint food_listings_preparation_type_check
+    check (food_preparation_type in ('raw', 'cooked'));
+exception when duplicate_object then null; end $$;
+
+create or replace function public.require_food_preparation_type()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.food_preparation_type is null then
+    if tg_op = 'INSERT' then
+      raise exception using
+        errcode = '23514',
+        message = 'Food preparation type must be selected (raw or cooked).';
+    elsif old.food_preparation_type is not null then
+      raise exception using
+        errcode = '23514',
+        message = 'Food preparation type must be selected (raw or cooked).';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_food_listings_require_preparation_type on public.food_listings;
+create trigger trg_food_listings_require_preparation_type
+  before insert or update on public.food_listings
+  for each row execute function public.require_food_preparation_type();
 
 create index if not exists idx_food_listings_status on public.food_listings(status);
 create index if not exists idx_food_listings_provider on public.food_listings(provider_id);
 create index if not exists idx_food_listings_expires on public.food_listings(expires_at);
+create index if not exists idx_food_listings_preparation_type_status
+  on public.food_listings(food_preparation_type, status);
 
 -- =============================================================================
 -- 3. FOOD REQUESTS
@@ -311,6 +351,24 @@ create table if not exists public.activity_logs (
 );
 
 -- =============================================================================
+-- 6. PLATFORM SETTINGS (CENTRALIZED CONFIGURATION SOURCE OF TRUTH)
+-- =============================================================================
+create table if not exists public.platform_settings (
+  key text primary key,
+  numeric_value numeric(10, 4) not null check (numeric_value >= 0),
+  description text,
+  updated_at timestamptz not null default now()
+);
+
+insert into public.platform_settings (key, numeric_value, description)
+values (
+  'co2_factor_per_meal',
+  1.15,
+  'Configurable platform estimation assumption (kg CO2e per rescued meal/serving); not independently validated.'
+)
+on conflict (key) do nothing;
+
+-- =============================================================================
 -- UPDATED_AT TRIGGERS
 -- =============================================================================
 create or replace function public.set_updated_at()
@@ -341,6 +399,11 @@ create trigger trg_requests_updated_at
 drop trigger if exists trg_deliveries_updated_at on public.delivery_tasks;
 create trigger trg_deliveries_updated_at
   before update on public.delivery_tasks
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_platform_settings_updated_at on public.platform_settings;
+create trigger trg_platform_settings_updated_at
+  before update on public.platform_settings
   for each row execute function public.set_updated_at();
 
 -- =============================================================================
@@ -807,6 +870,12 @@ as $$
     );
 $$;
 
+-- Platform impact stats RPC (Live Mode excludes the Demo Mode 1,240-meal baseline).
+-- Reads co2_factor_per_meal from public.platform_settings (falling back to 1.15
+-- only if the setting row is missing) and returns co2FactorPerMeal so the client UI
+-- always reflects the exact factor used by the database calculation.
+-- The 1.15 default is a platform estimation assumption and has not been
+-- independently validated.
 create or replace function public.get_platform_stats()
 returns jsonb
 language sql
@@ -818,6 +887,12 @@ as $$
     select coalesce(sum(servings_estimate), 0)::bigint as total_meals
     from public.food_listings
     where status = 'completed'
+  ),
+  co2_factor as (
+    select coalesce(
+      (select numeric_value from public.platform_settings where key = 'co2_factor_per_meal'),
+      1.15
+    )::numeric as factor_per_meal
   ),
   active_batches as (
     select count(*)::bigint as active_count
@@ -850,7 +925,8 @@ as $$
     'verifiedNgos', (select verified_ngos from verified_orgs),
     'verifiedProviders', (select verified_providers from verified_orgs),
     'completedDeliveries', (select completed_deliveries from delivered_tasks),
-    'co2PreventedKg', round((select total_meals from completed_meals) * 1.15)::bigint
+    'co2PreventedKg', round((select total_meals from completed_meals) * (select factor_per_meal from co2_factor))::bigint,
+    'co2FactorPerMeal', (select factor_per_meal from co2_factor)::double precision
   );
 $$;
 
@@ -878,6 +954,10 @@ grant all on public.delivery_tasks to service_role;
 grant select, insert on public.activity_logs to authenticated;
 grant all on public.activity_logs to service_role;
 
+grant select on public.platform_settings to anon, authenticated;
+grant insert, update, delete on public.platform_settings to authenticated;
+grant all on public.platform_settings to service_role;
+
 grant usage, select on all sequences in schema public to authenticated, service_role;
 
 grant execute on function public.current_user_role() to authenticated;
@@ -898,6 +978,7 @@ alter table public.food_listings enable row level security;
 alter table public.food_requests enable row level security;
 alter table public.delivery_tasks enable row level security;
 alter table public.activity_logs enable row level security;
+alter table public.platform_settings enable row level security;
 
 -- PROFILES POLICIES
 drop policy if exists
@@ -1143,6 +1224,19 @@ create policy "Authenticated users can append activity logs"
   on public.activity_logs for insert
   to authenticated
   with check (actor_id = auth.uid() or public.is_admin());
+
+-- PLATFORM SETTINGS POLICIES
+drop policy if exists "Public can read platform settings" on public.platform_settings;
+create policy "Public can read platform settings"
+  on public.platform_settings for select
+  using (true);
+
+drop policy if exists "Only admins can modify platform settings" on public.platform_settings;
+create policy "Only admins can modify platform settings"
+  on public.platform_settings for all
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
 
 -- =============================================================================
 -- TWO-STAGE CAMERA VERIFICATION TRIGGERS, RPCs, RLS & PRIVATE STORAGE

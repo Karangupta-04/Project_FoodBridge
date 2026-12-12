@@ -33,6 +33,13 @@ export const translations = {
       openDirections: 'Open Directions',
       pleaseWait: 'Please wait...',
     },
+    foodPreparationTypes: {
+      filterLabel: 'Filter by food preparation type',
+      all: 'All food types',
+      cooked: 'Cooked Food',
+      raw: 'Raw Food',
+      unclassified: 'Unclassified legacy listings',
+    },
     roles: {
       provider: {
         label: 'Food Provider',
@@ -67,6 +74,8 @@ export const translations = {
       Halal: 'Halal',
       'Gluten-Free': 'Gluten-Free',
       'Nut-Free': 'Nut-Free',
+      'Contain Eggs': 'Contain Eggs',
+      'Dairy Free': 'Dairy Free',
     },
     units: {
       meals: 'meals',
@@ -365,8 +374,10 @@ export const translations = {
       publishFailed: 'Failed to publish surplus food listing.',
       batchTitle: 'Food Batch Title',
       batchTitlePlaceholder: 'e.g., Evening Catering Surplus: Veg Biryani & Raita',
-      descriptionLabel: 'Description & Packaging Details',
+      descriptionLabel: 'Description & Packaging Details (Optional)',
       descriptionPlaceholder: 'Describe freshness, storage temperature, and container type...',
+      foodPreparationType: 'Food Preparation Type',
+      foodPreparationRequired: 'Choose Raw Food or Cooked Food before saving this listing.',
       categoryLabel: 'Category',
       quantityUnitLabel: 'Quantity & Unit',
       estimatedServings: 'Estimated Servings',
@@ -418,6 +429,8 @@ export const translations = {
       portalLabel: 'NGO & Shelter Portal',
       myRequests: 'My Requests ({count})',
       discoverSurplus: 'Discover Surplus ({count})',
+      noFoodTypeMatches: 'No listings in this food type',
+      noFoodTypeMatchesHint: 'Choose another food preparation type to see matching listings.',
       availableNearby: 'Available Nearby',
       availableNearbyHint: 'Open surplus batches',
       pendingApprovals: 'Pending Approvals',
@@ -642,6 +655,21 @@ export const translations = {
       adminReviewNotesLabel: 'Admin Review Notes',
       nonConclusiveNote:
         'Automated image similarity assists verification only and is not conclusive proof of authenticity.',
+      co2MethodologyTitle: 'CO₂ Calculation Methodology',
+      co2MethodologyFormula:
+        'CO₂ Prevented (kg CO₂e) = Total Meals Rescued × {factor} (kg CO₂e per meal)',
+      co2VarMealsLabel: 'Total Meals Rescued:',
+      co2VarMealsDesc:
+        'Sum of servings_estimate for completed food listings, including the existing Demo Mode baseline where applicable.',
+      co2VarFactorLabel: 'Emission Factor:',
+      co2VarFactorDesc: '{factor} kg CO₂e per rescued serving.',
+      co2VarPreventedLabel: 'CO₂ Prevented:',
+      co2VarPreventedDesc:
+        'Estimated emissions avoided, rounded to the nearest whole kilogram.',
+      co2MethodologyNote:
+        'Estimated CO₂ emissions avoided through food redistribution. Actual environmental impact may vary depending on food type, transportation, storage, and the alternative disposal method.',
+      co2MethodologyTransparency:
+        'The emission factor is a configurable platform estimation assumption and has not been independently validated.',
     },
     map: {
       cleanTile: 'Clean',
@@ -699,6 +727,13 @@ export const translations = {
       openDirections: 'दिशा-निर्देश खोलें',
       pleaseWait: 'कृपया प्रतीक्षा करें...',
     },
+    foodPreparationTypes: {
+      filterLabel: 'भोजन की तैयारी के प्रकार से फ़िल्टर करें',
+      all: 'सभी भोजन प्रकार',
+      cooked: 'पका हुआ भोजन',
+      raw: 'कच्चा भोजन',
+      unclassified: 'बिना वर्गीकृत पुरानी सूचियां',
+    },
     roles: {
       provider: {
         label: 'भोजन प्रदाता',
@@ -733,6 +768,8 @@ export const translations = {
       Halal: 'हलाल',
       'Gluten-Free': 'ग्लूटेन-मुक्त',
       'Nut-Free': 'नट-मुक्त',
+      'Contain Eggs': 'अंडे युक्त',
+      'Dairy Free': 'डेयरी-मुक्त',
     },
     units: {
       meals: 'भोजन',
@@ -1031,8 +1068,10 @@ export const translations = {
       publishFailed: 'अतिरिक्त भोजन सूची प्रकाशित करने में विफल।',
       batchTitle: 'भोजन बैच का शीर्षक',
       batchTitlePlaceholder: 'जैसे: शाम की कैटरिंग का अतिरिक्त भोजन: वेज बिरयानी और रायता',
-      descriptionLabel: 'विवरण और पैकेजिंग जानकारी',
+      descriptionLabel: 'विवरण और पैकेजिंग जानकारी (वैकल्पिक)',
       descriptionPlaceholder: 'ताज़गी, भंडारण तापमान और कंटेनर का प्रकार बताएं...',
+      foodPreparationType: 'भोजन की तैयारी का प्रकार',
+      foodPreparationRequired: 'सूची सहेजने से पहले कच्चा या पका हुआ भोजन चुनें।',
       categoryLabel: 'श्रेणी',
       quantityUnitLabel: 'मात्रा और इकाई',
       estimatedServings: 'अनुमानित परोसन',
@@ -1084,6 +1123,8 @@ export const translations = {
       portalLabel: 'एनजीओ और आश्रय गृह पोर्टल',
       myRequests: 'मेरे अनुरोध ({count})',
       discoverSurplus: 'भोजन खोजें ({count})',
+      noFoodTypeMatches: 'इस भोजन प्रकार में कोई सूची नहीं है',
+      noFoodTypeMatchesHint: 'मिलती-जुलती सूचियां देखने के लिए दूसरा भोजन प्रकार चुनें।',
       availableNearby: 'पास में उपलब्ध',
       availableNearbyHint: 'खुले अतिरिक्त बैच',
       pendingApprovals: 'लंबित स्वीकृतियां',
@@ -1308,6 +1349,21 @@ export const translations = {
       adminReviewNotesLabel: 'एडमिन समीक्षा टिप्पणी',
       nonConclusiveNote:
         'स्वचालित छवि समानता केवल सत्यापन में सहायता करती है और प्रामाणिकता का निर्णायक प्रमाण नहीं है।',
+      co2MethodologyTitle: 'CO₂ गणना पद्धति',
+      co2MethodologyFormula:
+        'रोका गया CO₂ उत्सर्जन (किग्रा CO₂e) = कुल बचाए गए भोजन × {factor} (किग्रा CO₂e प्रति भोजन)',
+      co2VarMealsLabel: 'कुल बचाए गए भोजन:',
+      co2VarMealsDesc:
+        'पूर्ण हो चुकी खाद्य सूचियों के servings_estimate का योग, जिसमें लागू होने पर मौजूदा डेमो मोड बेसलाइन शामिल है।',
+      co2VarFactorLabel: 'उत्सर्जन गुणांक:',
+      co2VarFactorDesc: '{factor} किग्रा CO₂e प्रति बचाई गई परोसन।',
+      co2VarPreventedLabel: 'रोका गया CO₂ उत्सर्जन:',
+      co2VarPreventedDesc:
+        'अनुमानित बचाया गया उत्सर्जन, निकटतम पूर्ण किलोग्राम तक पूर्णांकित।',
+      co2MethodologyNote:
+        'खाद्य पुनर्वितरण के माध्यम से बचाए गए अनुमानित CO₂ उत्सर्जन। वास्तविक पर्यावरणीय प्रभाव भोजन के प्रकार, परिवहन, भंडारण और वैकल्पिक निपटान विधि के आधार पर भिन्न हो सकता है।',
+      co2MethodologyTransparency:
+        'उत्सर्जन गुणांक एक कॉन्फ़िगर करने योग्य प्लेटफ़ॉर्म अनुमान है और इसका स्वतंत्र रूप से सत्यापन नहीं किया गया है।',
     },
     map: {
       cleanTile: 'साफ़',

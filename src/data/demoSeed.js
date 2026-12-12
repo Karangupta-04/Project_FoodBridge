@@ -134,6 +134,7 @@ export const DEMO_LISTINGS = [
     title: 'Corporate Lunch Surplus: Veg Pulao, Dal Tadka & Paneer Curry',
     description:
       'Freshly prepared buffet trays from a 120-person tech summit lunch. Stored in sealed food-grade stainless gastronorm containers at 68°C.',
+    food_preparation_type: 'cooked',
     category: 'Cooked Meals',
     dietary_tags: ['Vegetarian', 'Nut-Free'],
     quantity_value: 65,
@@ -156,6 +157,7 @@ export const DEMO_LISTINGS = [
     title: 'Hostel Dinner Batch: Rotis, Chana Masala & Jeera Rice',
     description:
       'Untouched surplus from hostel dining hall evening service. Packed in clean insulated hot-cases ready for immediate distribution.',
+    food_preparation_type: 'cooked',
     category: 'Cooked Meals',
     dietary_tags: ['Vegetarian', 'Vegan'],
     quantity_value: 50,
@@ -178,6 +180,7 @@ export const DEMO_LISTINGS = [
     title: 'Fresh Whole-Wheat Bread Loaves & Sandwich Rolls (30 Packs)',
     description:
       'Same-day baked multigrain loaves, dinner rolls, and plain focaccia wrapped in paper sleeves. Zero preservatives.',
+    food_preparation_type: 'cooked',
     category: 'Bakery & Bread',
     dietary_tags: ['Vegetarian', 'Vegan'],
     quantity_value: 18,
@@ -200,6 +203,7 @@ export const DEMO_LISTINGS = [
     title: 'Organic Produce Crate: Tomatoes, Bananas, Potatoes & Greens',
     description:
       'Grade-A surplus vegetables and ripe bananas from weekly wholesale delivery. Ideal for community kitchen prep.',
+    food_preparation_type: 'raw',
     category: 'Produce & Groceries',
     dietary_tags: ['Vegetarian', 'Vegan', 'Gluten-Free', 'Nut-Free'],
     quantity_value: 28,
@@ -222,6 +226,7 @@ export const DEMO_LISTINGS = [
     title: 'Sealed Dry Ration Kits: Rice, Lentils & Cooking Oil',
     description:
       'Surplus unopened 5kg rice sacks, toor dal, and fortified sunflower oil packs from festival catering stock.',
+    food_preparation_type: null,
     category: 'Packaged / Dry',
     dietary_tags: ['Vegetarian', 'Vegan', 'Halal', 'Gluten-Free'],
     quantity_value: 40,
@@ -244,6 +249,7 @@ export const DEMO_LISTINGS = [
     title: 'Morning Breakfast Surplus: Idli, Sambar & Coconut Chutney',
     description:
       'Completed rescue delivered earlier today to HopeHaven Community Shelter.',
+    food_preparation_type: 'cooked',
     category: 'Cooked Meals',
     dietary_tags: ['Vegetarian', 'Gluten-Free'],
     quantity_value: 85,

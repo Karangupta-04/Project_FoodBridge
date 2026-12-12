@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { CO2_FACTOR_PER_MEAL } from '../config/impact';
 import {
   DEMO_PROFILES,
   DEMO_LISTINGS,
@@ -652,6 +653,9 @@ export const dataService = {
     if (actorProfile?.verification_status !== 'verified') {
       throw new Error('Only verified accounts can publish surplus food listings.');
     }
+    if (!['raw', 'cooked'].includes(payload.food_preparation_type)) {
+      throw new Error('Choose whether this batch contains Raw Food or Cooked Food before publishing.');
+    }
     if (!isValidCoordinates(payload.latitude, payload.longitude)) {
       throw new Error('Please select a valid pickup location on the map.');
     }
@@ -671,6 +675,7 @@ export const dataService = {
 
     const cleanPayload = {
       ...payload,
+      description: typeof payload.description === 'string' ? payload.description.trim() : '',
       quantity_value: Number(payload.quantity_value),
       servings_estimate: Number(payload.servings_estimate),
       prepared_at: payload.prepared_at || new Date().toISOString(),
@@ -734,6 +739,13 @@ export const dataService = {
 
     const cleanUpdates = { ...updates };
     delete cleanUpdates.provider_id;
+
+    if (
+      'food_preparation_type' in cleanUpdates &&
+      !['raw', 'cooked'].includes(cleanUpdates.food_preparation_type)
+    ) {
+      throw new Error('Choose whether this batch contains Raw Food or Cooked Food.');
+    }
 
     if ('latitude' in cleanUpdates || 'longitude' in cleanUpdates) {
       if (!isValidCoordinates(cleanUpdates.latitude, cleanUpdates.longitude)) {
@@ -2111,10 +2123,47 @@ export const dataService = {
       .slice(0, 25);
   },
 
+  async getCo2FactorPerMeal() {
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('platform_settings')
+          .select('numeric_value')
+          .eq('key', 'co2_factor_per_meal')
+          .maybeSingle();
+        if (
+          !error &&
+          data &&
+          data.numeric_value !== null &&
+          data.numeric_value !== undefined
+        ) {
+          const parsed = Number(data.numeric_value);
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            return parsed;
+          }
+        }
+      } catch {
+        // Fall back safely to CO2_FACTOR_PER_MEAL on temporary DB/network errors
+      }
+    }
+    return CO2_FACTOR_PER_MEAL;
+  },
+
   async getPlatformStats() {
     if (isSupabaseConfigured) {
       const { data, error } = await supabase.rpc('get_platform_stats');
       if (!error && data) {
+        const rawRpcFactor = data.co2FactorPerMeal;
+        const parsedRpcFactor = Number(rawRpcFactor);
+        const hasRpcFactor =
+          rawRpcFactor !== null &&
+          rawRpcFactor !== undefined &&
+          Number.isFinite(parsedRpcFactor) &&
+          parsedRpcFactor >= 0;
+        const co2FactorPerMeal = hasRpcFactor
+          ? parsedRpcFactor
+          : await this.getCo2FactorPerMeal();
+
         return {
           totalMealsRescued: Number(data.totalMealsRescued) || 0,
           activeListingsCount: Number(data.activeListingsCount) || 0,
@@ -2122,14 +2171,16 @@ export const dataService = {
           verifiedProviders: Number(data.verifiedProviders) || 0,
           completedDeliveries: Number(data.completedDeliveries) || 0,
           co2PreventedKg: Number(data.co2PreventedKg) || 0,
+          co2FactorPerMeal,
         };
       }
     }
 
-    const [listings, users, deliveries] = await Promise.all([
+    const [listings, users, deliveries, co2FactorPerMeal] = await Promise.all([
       this.listListings({ includeAll: true }),
       isSupabaseConfigured ? Promise.resolve([]) : this.listUsers(),
       isSupabaseConfigured ? Promise.resolve([]) : Promise.resolve(loadDemoDb().deliveries),
+      this.getCo2FactorPerMeal(),
     ]);
 
     const completedMeals = listings
@@ -2148,7 +2199,7 @@ export const dataService = {
     const verifiedProviders = users.filter(
       (u) => hasCapability(u, 'provider') && u.verification_status === 'verified'
     ).length;
-    const co2PreventedKg = Math.round(totalMealsRescued * 1.15);
+    const co2PreventedKg = Math.round(totalMealsRescued * co2FactorPerMeal);
 
     return {
       totalMealsRescued,
@@ -2159,6 +2210,7 @@ export const dataService = {
         ['Delivered', 'Verified'].includes(getDeliveryStatus(d))
       ).length,
       co2PreventedKg,
+      co2FactorPerMeal,
     };
   },
 };
