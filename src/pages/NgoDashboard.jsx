@@ -19,6 +19,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
 import {
   calculateDistanceKm,
+  formatDateTime,
   formatRelativeTime,
   getDeliveryStatus,
   getImageComparisonStatus,
@@ -46,6 +47,7 @@ export function NgoDashboard() {
   const [overrideLocation, setOverrideLocation] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [confirmingDelivery, setConfirmingDelivery] = useState(null);
+  const [verifyingSelfPickup, setVerifyingSelfPickup] = useState(null);
   const [actionError, setActionError] = useState('');
   const [preparationType, setPreparationType] = useState('all');
 
@@ -76,9 +78,25 @@ export function NgoDashboard() {
     return unsubscribe;
   }, [loadData]);
 
-  const handleConfirmSelfPickup = async (req) => {
-    await dataService.confirmSelfPickupComplete(req, profile);
-    await loadData();
+  const handleSubmitSelfPickupVerification = async (photoBlob) => {
+    if (!verifyingSelfPickup) return;
+    setActionError('');
+    try {
+      const updated = await dataService.submitSelfPickupVerification({
+        request: verifyingSelfPickup,
+        photoFile: photoBlob,
+        ngoProfile: profile,
+      });
+      if (updated?.image_verification_status === 'failed') {
+        setActionError(
+          updated?.verification_result?.reason || t('ngo.selfPickupFailedHint')
+        );
+      } else if (updated?.image_verification_status === 'review_required') {
+        setActionError(t('ngo.selfPickupReviewRequiredHint'));
+      }
+    } finally {
+      await loadData();
+    }
   };
 
   const handleSubmitReceivedProof = async (photoBlob) => {
@@ -408,18 +426,78 @@ export function NgoDashboard() {
                           </button>
                         )}
                         {req.status === 'approved' &&
-                          req.delivery_preference === 'self_pickup' && (
+                          req.delivery_preference === 'self_pickup' &&
+                          (req.pickup_status || 'pending_pickup') === 'pending_pickup' &&
+                          !['verified', 'manually_approved'].includes(
+                            req.image_verification_status
+                          ) && (
                             <button
                               type="button"
-                              onClick={() => handleConfirmSelfPickup(req)}
+                              onClick={() => setVerifyingSelfPickup(req)}
                               className="btn-primary text-xs"
                             >
-                              <CheckCircle2 className="h-4 w-4" />
-                              {t('ngo.confirmSelfPickup')}
+                              <Camera className="h-4 w-4" />
+                              {t('ngo.verifyFoodCollection')}
                             </button>
                           )}
                       </div>
                     </div>
+
+                    {req.delivery_preference === 'self_pickup' &&
+                      ['approved', 'completed'].includes(req.status) && (
+                        <div className="mt-3 rounded-2xl border border-slate-200/90 bg-canvas p-3.5 text-xs dark:border-slate-700 dark:bg-[#101A16]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold text-charcoal">
+                              {t('ngo.selfPickupVerificationTitle')}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <StatusBadge
+                                status={req.pickup_status || 'pending_pickup'}
+                              />
+                              <StatusBadge
+                                status={req.image_verification_status || 'pending'}
+                              />
+                            </div>
+                          </div>
+
+                          {req.verified_at && (
+                            <p className="mt-1.5 text-[11px] text-forest-700 dark:text-forest-400">
+                              <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" />
+                              {t('ngo.selfPickupVerifiedAt', {
+                                time: formatDateTime(req.verified_at),
+                              })}
+                            </p>
+                          )}
+
+                          {req.verification_result?.similarity_score !== undefined && (
+                            <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+                              {t('verificationCard.similarityScoreLabel')}:{' '}
+                              <span className="font-bold text-indigo-700 dark:text-indigo-300">
+                                {Math.round(Number(req.verification_result.similarity_score))}%
+                              </span>
+                            </p>
+                          )}
+
+                          {req.image_verification_status === 'failed' && (
+                            <p className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+                              {req.verification_result?.reason ||
+                                t('ngo.selfPickupFailedHint')}
+                            </p>
+                          )}
+
+                          {req.image_verification_status === 'review_required' && (
+                            <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+                              {t('ngo.selfPickupReviewRequiredHint')}
+                            </p>
+                          )}
+
+                          {req.image_verification_status === 'rejected' && (
+                            <p className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+                              {req.admin_review_notes || t('ngo.selfPickupRejectedHint')}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                     {req.delivery && (
                       <DeliveryVerificationCard
@@ -651,6 +729,23 @@ export function NgoDashboard() {
         submitLabel={t('ngo.confirmFoodReceived')}
         onClose={() => setConfirmingDelivery(null)}
         onSubmit={handleSubmitReceivedProof}
+      />
+
+      <CameraCaptureModal
+        isOpen={Boolean(verifyingSelfPickup)}
+        stageBadgeText={t('ngo.selfPickupCameraBadge')}
+        allowGalleryFallback={false}
+        title={t('ngo.verifyFoodCollection')}
+        subtitle={
+          verifyingSelfPickup?.listing?.title
+            ? t('ngo.selfPickupCameraSubtitle', {
+                title: verifyingSelfPickup.listing.title,
+              })
+            : undefined
+        }
+        submitLabel={t('ngo.submitVerification')}
+        onClose={() => setVerifyingSelfPickup(null)}
+        onSubmit={handleSubmitSelfPickupVerification}
       />
     </div>
   );

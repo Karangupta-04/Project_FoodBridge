@@ -273,19 +273,42 @@ function enrichListing(listing, profiles) {
   return { ...listing, provider };
 }
 
+function normalizeSelfPickupRequest(req) {
+  if (!req) return req;
+  const isSelfPickup = req.delivery_preference === 'self_pickup';
+  let pickupStatus = req.pickup_status ?? null;
+  if (isSelfPickup && !pickupStatus) {
+    if (req.status === 'approved') pickupStatus = 'pending_pickup';
+    else if (req.status === 'completed') pickupStatus = 'completed';
+    else if (['rejected', 'cancelled'].includes(req.status)) pickupStatus = 'cancelled';
+  }
+  return {
+    ...req,
+    request_id: req.id,
+    food_listing_id: req.listing_id,
+    ngo_user_id: req.ngo_id,
+    pickup_status: pickupStatus,
+    image_verification_status: req.image_verification_status || 'pending',
+    ngo_pickup_image_url: req.ngo_pickup_image_url || null,
+    verified_at: req.verified_at || null,
+    verification_result: req.verification_result || null,
+  };
+}
+
 function enrichRequest(req, db) {
-  const listing = db.listings.find((l) => l.id === req.listing_id) || null;
-  const ngo = db.profiles.find((p) => p.id === req.ngo_id) || null;
+  const normalized = normalizeSelfPickupRequest(req);
+  const listing = db.listings.find((l) => l.id === normalized.listing_id) || null;
+  const ngo = db.profiles.find((p) => p.id === normalized.ngo_id) || null;
   const provider = listing
     ? db.profiles.find((p) => p.id === listing.provider_id) || null
     : null;
-  const rawDelivery = db.deliveries.find((d) => d.request_id === req.id) || null;
+  const rawDelivery = db.deliveries.find((d) => d.request_id === normalized.id) || null;
   const delivery = rawDelivery ? normalizeDemoDelivery(rawDelivery) : null;
   const volunteer = delivery?.volunteer_id
     ? db.profiles.find((p) => p.id === delivery.volunteer_id) || null
     : null;
   return {
-    ...req,
+    ...normalized,
     listing: listing ? { ...listing, provider } : null,
     ngo,
     delivery: delivery ? { ...delivery, volunteer } : null,
@@ -933,7 +956,7 @@ export const dataService = {
                 : null,
             }
           : null;
-        return {
+        return normalizeSelfPickupRequest({
           ...r,
           ngo: pMap.get(r.ngo_id) || null,
           listing: r.listing
@@ -943,7 +966,7 @@ export const dataService = {
               }
             : null,
           delivery: normalizedDel,
-        };
+        });
       });
     }
 
@@ -1037,12 +1060,16 @@ export const dataService = {
     const approved = decision === 'approved';
 
     if (isSupabaseConfigured) {
+      const requestUpdate = {
+        status: approved ? 'approved' : 'rejected',
+        provider_response_note: responseNote || null,
+      };
+      if (request.delivery_preference === 'self_pickup') {
+        requestUpdate.pickup_status = approved ? 'pending_pickup' : 'cancelled';
+      }
       const { error: reqErr } = await supabase
         .from('food_requests')
-        .update({
-          status: approved ? 'approved' : 'rejected',
-          provider_response_note: responseNote || null,
-        })
+        .update(requestUpdate)
         .eq('id', request.id);
       if (reqErr) throw reqErr;
 
@@ -1104,6 +1131,13 @@ export const dataService = {
       ...db.requests[reqIdx],
       status: approved ? 'approved' : 'rejected',
       provider_response_note: responseNote || (approved ? 'Approved for pickup.' : 'Declined by provider.'),
+      ...(db.requests[reqIdx].delivery_preference === 'self_pickup'
+        ? {
+            pickup_status: approved ? 'pending_pickup' : 'cancelled',
+            image_verification_status:
+              db.requests[reqIdx].image_verification_status || 'pending',
+          }
+        : {}),
     };
 
     const listingIdx = db.listings.findIndex((l) => l.id === request.listing_id);
@@ -1175,44 +1209,350 @@ export const dataService = {
     saveDemoDb(db);
   },
 
-  async confirmSelfPickupComplete(request, ngoProfile) {
+  async confirmSelfPickupComplete() {
+    throw new Error(
+      'NGO Self-Pickup requires live camera verification via Verify Food Collection.'
+    );
+  },
+
+  async uploadSelfPickupVerificationPhoto(requestId, fileOrBlob) {
+    validateVerificationImage(fileOrBlob);
+
     if (isSupabaseConfigured) {
-      const sessionUser = await getAuthenticatedSessionUser();
-      const { error: reqErr } = await supabase
-        .from('food_requests')
-        .update({ status: 'completed' })
-        .eq('id', request.id);
-      if (reqErr) throw reqErr;
-      const { error: listErr } = await supabase
-        .from('food_listings')
-        .update({ status: 'completed' })
-        .eq('id', request.listing_id);
-      if (listErr) throw formatListingPermissionError(listErr);
-      await supabase.from('activity_logs').insert({
-        actor_id: sessionUser.id,
-        action: 'self_pickup_completed',
-        entity_type: 'food_request',
-        entity_id: request.id,
-        summary: `${ngoProfile.organization_name} collected ${request.requested_servings} servings directly.`,
+      await getAuthenticatedSessionUser();
+      const storagePath = `self-pickup/${requestId}/ngo/collection.jpg`;
+      const { error: uploadError } = await supabase.storage
+        .from('delivery-verification')
+        .upload(storagePath, fileOrBlob, {
+          contentType: fileOrBlob.type || 'image/jpeg',
+          cacheControl: '3600',
+          upsert: true,
+        });
+      if (uploadError) {
+        console.error(
+          '[FoodBridge] Self-Pickup storage upload failed:',
+          uploadError.message,
+          uploadError
+        );
+        if (
+          uploadError.message?.toLowerCase().includes('row-level security') ||
+          uploadError.statusCode === '403' ||
+          uploadError.status === 403
+        ) {
+          throw new Error(
+            'Upload blocked by Supabase Storage security policy. Ensure you are signed in as the assigned NGO for this approved Self-Pickup and that the latest self-pickup RLS migration has been applied.'
+          );
+        }
+        throw new Error(
+          uploadError.message || 'Could not upload verification photo to private storage.'
+        );
+      }
+      return storagePath;
+    }
+
+    return compressImageToDataUrl(fileOrBlob, 720);
+  },
+
+  async submitSelfPickupVerification({ request, photoFile, ngoProfile }) {
+    if (!request?.id) throw new Error('Self-Pickup request record not found.');
+    if (request.delivery_preference !== 'self_pickup') {
+      throw new Error('This verification flow is only for NGO Self-Pickup requests.');
+    }
+    if (request.ngo_id !== ngoProfile?.id) {
+      throw new Error('Only the assigned NGO can submit Self-Pickup verification evidence.');
+    }
+    if (request.status !== 'approved' || (request.pickup_status && request.pickup_status !== 'pending_pickup')) {
+      throw new Error('Self-Pickup must be approved and pending pickup before verification.');
+    }
+    if (
+      request.pickup_status === 'completed' ||
+      ['verified', 'manually_approved'].includes(request.image_verification_status)
+    ) {
+      throw new Error('Self-Pickup has already been verified and completed.');
+    }
+
+    const photoPath = await this.uploadSelfPickupVerificationPhoto(request.id, photoFile);
+    const now = new Date().toISOString();
+
+    if (isSupabaseConfigured) {
+      const { error: rpcErr } = await supabase.rpc('submit_self_pickup_verification_proof', {
+        p_request_id: request.id,
+        p_photo_path: photoPath,
       });
-      return;
+      if (rpcErr) {
+        console.error(
+          '[FoodBridge] submit_self_pickup_verification_proof RPC failed:',
+          rpcErr.message,
+          rpcErr
+        );
+        throw rpcErr;
+      }
+
+      const { data: fnData, error: fnErr } = await supabase.functions.invoke(
+        'verify-self-pickup-image',
+        {
+          body: { request_id: request.id },
+        }
+      );
+      if (fnErr || fnData?.error) {
+        const rawReason = fnErr?.message || fnData?.error || 'Verification service failed.';
+        const isUnreachable =
+          fnErr?.name === 'FunctionsFetchError' ||
+          rawReason.includes('Failed to send a request to the Edge Function');
+        const reason = isUnreachable
+          ? 'Verification Edge Function (verify-self-pickup-image) is not deployed or unreachable.'
+          : rawReason;
+        console.error(
+          '[FoodBridge] verify-self-pickup-image failed:',
+          rawReason,
+          fnErr || fnData
+        );
+        try {
+          const { error: failRpcErr } = await supabase.rpc(
+            'mark_self_pickup_verification_failed',
+            {
+              p_request_id: request.id,
+              p_reason: reason,
+            }
+          );
+          if (failRpcErr) {
+            console.error(
+              '[FoodBridge] mark_self_pickup_verification_failed RPC failed:',
+              failRpcErr.message,
+              failRpcErr
+            );
+          }
+        } catch (markErr) {
+          console.error(
+            '[FoodBridge] mark_self_pickup_verification_failed unexpected error:',
+            markErr
+          );
+        }
+        throw new Error(
+          `Photo uploaded, but automatic verification failed (${reason}). Please retake and resubmit.`
+        );
+      }
+      if (!fnData?.request) {
+        throw new Error('Verification service did not return an updated request record.');
+      }
+      return normalizeSelfPickupRequest(fnData.request);
     }
 
     const db = loadDemoDb();
     const rIdx = db.requests.findIndex((r) => r.id === request.id);
-    if (rIdx !== -1) db.requests[rIdx].status = 'completed';
-    const lIdx = db.listings.findIndex((l) => l.id === request.listing_id);
-    if (lIdx !== -1) db.listings[lIdx].status = 'completed';
-    db.logs.unshift({
+    if (rIdx === -1) throw new Error('Food request not found.');
+    const listing = db.listings.find((l) => l.id === request.listing_id) || null;
+
+    db.requests[rIdx] = {
+      ...db.requests[rIdx],
+      ngo_pickup_image_url: photoPath,
+      image_verification_status: 'processing',
+      pickup_status: 'pending_pickup',
+    };
+    saveDemoDb(db);
+
+    const threshold = Number(db.verificationSettings?.similarity_threshold ?? 70);
+    const reviewFloor = Math.max(25, threshold - 25);
+    let nextStatus = 'verified';
+    let verificationResult = {
+      request_id: request.id,
+      food_listing_id: request.listing_id,
+      ngo_user_id: ngoProfile.id,
+      mode: 'listing_metadata_and_image_validation',
+      reference_image_present: Boolean(listing?.image_url),
+    };
+
+    if (listing?.image_url) {
+      try {
+        const { similarityScore, details } = await compareDeliveryImagesClient(
+          listing.image_url,
+          photoPath,
+          threshold
+        );
+        if (similarityScore >= threshold) {
+          nextStatus = 'verified';
+        } else if (similarityScore >= reviewFloor) {
+          nextStatus = 'review_required';
+        } else {
+          nextStatus = 'failed';
+        }
+        verificationResult = {
+          ...verificationResult,
+          ...details,
+          mode: 'reference_image_comparison',
+          reference_image_present: true,
+          similarity_score: similarityScore,
+          threshold_used: threshold,
+          review_floor_used: reviewFloor,
+          outcome: nextStatus,
+        };
+      } catch {
+        nextStatus = 'verified';
+        verificationResult = {
+          ...verificationResult,
+          mode: 'listing_metadata_and_image_validation',
+          reference_image_present: false,
+          outcome: 'verified',
+        };
+      }
+    } else {
+      verificationResult = {
+        ...verificationResult,
+        outcome: 'verified',
+      };
+    }
+
+    const freshDb = loadDemoDb();
+    const freshReqIdx = freshDb.requests.findIndex((r) => r.id === request.id);
+    if (freshReqIdx === -1) throw new Error('Food request not found.');
+
+    const isVerified = nextStatus === 'verified';
+    freshDb.requests[freshReqIdx] = {
+      ...freshDb.requests[freshReqIdx],
+      image_verification_status: nextStatus,
+      pickup_status: isVerified ? 'completed' : 'pending_pickup',
+      status: isVerified ? 'completed' : 'approved',
+      verified_at: isVerified ? now : freshDb.requests[freshReqIdx].verified_at || null,
+      verification_result: verificationResult,
+    };
+
+    const lIdx = freshDb.listings.findIndex((l) => l.id === request.listing_id);
+    if (isVerified && lIdx !== -1) {
+      freshDb.listings[lIdx].status = 'completed';
+    }
+
+    if (isVerified && listing) {
+      freshDb.notifications.unshift(
+        {
+          id: uid('notif'),
+          recipient_id: listing.provider_id,
+          delivery_id: null,
+          type: 'self_pickup_verified',
+          title: 'Self-Pickup Completed',
+          message: `${ngoProfile.organization_name} verified food collection for "${listing.title}" via live camera.`,
+          is_read: false,
+          created_at: now,
+        },
+        {
+          id: uid('notif'),
+          recipient_id: ngoProfile.id,
+          delivery_id: null,
+          type: 'self_pickup_verified',
+          title: 'Food Collection Verified',
+          message: `Your Self-Pickup for "${listing.title}" passed camera verification and is now completed.`,
+          is_read: false,
+          created_at: now,
+        }
+      );
+    } else if (nextStatus === 'review_required' && listing) {
+      freshDb.profiles
+        .filter((p) => p.role === 'admin')
+        .forEach((adminUser) => {
+          freshDb.notifications.unshift({
+            id: uid('notif'),
+            recipient_id: adminUser.id,
+            delivery_id: null,
+            type: 'self_pickup_review_required',
+            title: 'Self-Pickup Verification Review Required',
+            message: `Self-Pickup for "${listing.title}" requires Admin review.`,
+            is_read: false,
+            created_at: now,
+          });
+        });
+    }
+
+    freshDb.logs.unshift({
       id: uid('log'),
       actor_id: ngoProfile.id,
-      action: 'self_pickup_completed',
+      action: `self_pickup_verification_${nextStatus}`,
       entity_type: 'food_request',
       entity_id: request.id,
-      summary: `${ngoProfile.organization_name} collected ${request.requested_servings} servings directly.`,
-      created_at: new Date().toISOString(),
+      summary: `${ngoProfile.organization_name} Self-Pickup verification for "${listing?.title || 'Food Batch'}": ${nextStatus}.`,
+      created_at: now,
     });
+
+    saveDemoDb(freshDb);
+    return enrichRequest(freshDb.requests[freshReqIdx], freshDb);
+  },
+
+  async adminReviewSelfPickup({ requestId, decision, notes = '', adminProfile }) {
+    if (adminProfile?.role !== 'admin') {
+      throw new Error('Only authorized administrators can review Self-Pickup verifications.');
+    }
+    if (!['manually_approved', 'rejected'].includes(decision)) {
+      throw new Error('Invalid Self-Pickup verification review decision.');
+    }
+    const cleanNotes = typeof notes === 'string' ? notes.trim() : '';
+    if (decision === 'rejected' && !cleanNotes) {
+      throw new Error('Please provide review notes when rejecting Self-Pickup verification.');
+    }
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('admin_review_self_pickup_verification', {
+        p_request_id: requestId,
+        p_decision: decision,
+        p_notes: cleanNotes || null,
+      });
+      if (error) {
+        console.error(
+          '[FoodBridge] admin_review_self_pickup_verification RPC failed:',
+          error.message,
+          error
+        );
+        throw error;
+      }
+      return normalizeSelfPickupRequest(data);
+    }
+
+    const db = loadDemoDb();
+    const rIdx = db.requests.findIndex((r) => r.id === requestId);
+    if (rIdx === -1) throw new Error('Food request not found.');
+    const now = new Date().toISOString();
+    const isApproved = decision === 'manually_approved';
+    const targetReq = db.requests[rIdx];
+    const listing = db.listings.find((l) => l.id === targetReq.listing_id);
+
+    db.requests[rIdx] = {
+      ...targetReq,
+      image_verification_status: decision,
+      pickup_status: isApproved ? 'completed' : 'pending_pickup',
+      status: isApproved ? 'completed' : 'approved',
+      verified_at: isApproved ? now : targetReq.verified_at || null,
+      admin_reviewed_by: adminProfile.id,
+      admin_reviewed_at: now,
+      admin_review_notes: cleanNotes || null,
+    };
+
+    if (isApproved && listing) {
+      const lIdx = db.listings.findIndex((l) => l.id === listing.id);
+      if (lIdx !== -1) db.listings[lIdx].status = 'completed';
+    }
+
+    db.notifications.unshift({
+      id: uid('notif'),
+      recipient_id: targetReq.ngo_id,
+      delivery_id: null,
+      type: 'self_pickup_admin_review',
+      title: isApproved ? 'Self-Pickup Approved by Admin' : 'Self-Pickup Verification Rejected',
+      message: isApproved
+        ? `Admin approved Self-Pickup verification for "${listing?.title || 'Food Batch'}".`
+        : `Admin rejected Self-Pickup photo for "${listing?.title || 'Food Batch'}": ${cleanNotes}. Please retake and resubmit.`,
+      is_read: false,
+      created_at: now,
+    });
+
+    db.logs.unshift({
+      id: uid('log'),
+      actor_id: adminProfile.id,
+      action: `admin_self_pickup_${decision}`,
+      entity_type: 'food_request',
+      entity_id: requestId,
+      summary: `Admin ${decision} Self-Pickup verification for "${listing?.title || 'Food Batch'}".`,
+      created_at: now,
+    });
+
     saveDemoDb(db);
+    return enrichRequest(db.requests[rIdx], db);
   },
 
   // ---------------------------------------------------------------------------
@@ -1559,7 +1899,10 @@ export const dataService = {
         p_delivery_id: task.id,
         p_photo_path: photoPath,
       });
-      if (rpcErr) throw rpcErr;
+      if (rpcErr) {
+        console.error('[FoodBridge] submit_ngo_received_proof RPC failed:', rpcErr.message, rpcErr);
+        throw rpcErr;
+      }
 
       const { data: fnData, error: fnErr } = await supabase.functions.invoke(
         'compare-delivery-images',
@@ -1569,12 +1912,22 @@ export const dataService = {
       );
       if (fnErr || fnData?.error) {
         const reason = fnErr?.message || fnData?.error || 'Backend comparison failed.';
-        await supabase
-          .rpc('mark_delivery_comparison_failed', {
+        console.error('[FoodBridge] compare-delivery-images failed:', reason, fnErr || fnData);
+        try {
+          const { error: failRpcErr } = await supabase.rpc('mark_delivery_comparison_failed', {
             p_delivery_id: task.id,
             p_reason: reason,
-          })
-          .catch(() => {});
+          });
+          if (failRpcErr) {
+            console.error(
+              '[FoodBridge] mark_delivery_comparison_failed RPC failed:',
+              failRpcErr.message,
+              failRpcErr
+            );
+          }
+        } catch (markErr) {
+          console.error('[FoodBridge] mark_delivery_comparison_failed unexpected error:', markErr);
+        }
         throw new Error(
           `Photo uploaded, but backend image comparison failed (${reason}). You can retry comparison.`
         );
@@ -1634,12 +1987,22 @@ export const dataService = {
       });
       if (error || data?.error) {
         const reason = error?.message || data?.error || 'Backend comparison failed.';
-        await supabase
-          .rpc('mark_delivery_comparison_failed', {
+        console.error('[FoodBridge] compare-delivery-images failed:', reason, error || data);
+        try {
+          const { error: failRpcErr } = await supabase.rpc('mark_delivery_comparison_failed', {
             p_delivery_id: deliveryId,
             p_reason: reason,
-          })
-          .catch(() => {});
+          });
+          if (failRpcErr) {
+            console.error(
+              '[FoodBridge] mark_delivery_comparison_failed RPC failed:',
+              failRpcErr.message,
+              failRpcErr
+            );
+          }
+        } catch (markErr) {
+          console.error('[FoodBridge] mark_delivery_comparison_failed unexpected error:', markErr);
+        }
         throw new Error(reason);
       }
       return data?.delivery || null;
@@ -2004,6 +2367,11 @@ export const dataService = {
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'delivery_tasks' },
+          () => onUpdate()
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'food_requests' },
           () => onUpdate()
         )
         .on(

@@ -16,6 +16,8 @@ export function CameraCaptureModal({
   title,
   subtitle,
   submitLabel,
+  stageBadgeText,
+  allowGalleryFallback = true,
   showNotesInput = false,
   initialNotes = '',
   notesPlaceholder = '',
@@ -207,7 +209,7 @@ export function CameraCaptureModal({
           <div>
             <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-forest-600">
               <ShieldCheck className="h-3.5 w-3.5" />
-              {t('verificationCamera.stageBadge')}
+              {stageBadgeText || t('verificationCamera.stageBadge')}
             </p>
             <h2 className="mt-0.5 text-lg font-extrabold text-charcoal">{title}</h2>
             {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
@@ -260,7 +262,9 @@ export function CameraCaptureModal({
               <div className="flex aspect-[4/3] flex-col items-center justify-center gap-3 p-6 text-center text-xs text-slate-300">
                 <Camera className="h-9 w-9 text-amber-400" />
                 <p className="max-w-xs text-slate-200">
-                  {t('verificationCamera.fallbackPrompt')}
+                  {allowGalleryFallback
+                    ? t('verificationCamera.fallbackPrompt')
+                    : t('verificationCamera.liveCameraOnlyPrompt')}
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
                   <button
@@ -271,18 +275,20 @@ export function CameraCaptureModal({
                     <RefreshCw className="h-3.5 w-3.5" />
                     {t('verificationCamera.retryCamera')}
                   </button>
-                  <label className="btn-primary cursor-pointer py-1.5 text-xs">
-                    <UploadCloud className="h-3.5 w-3.5" />
-                    {t('verificationCamera.uploadFromCamera')}
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      capture="environment"
-                      onChange={handleFallbackFileChange}
-                      className="hidden"
-                    />
-                  </label>
+                  {allowGalleryFallback && (
+                    <label className="btn-primary cursor-pointer py-1.5 text-xs">
+                      <UploadCloud className="h-3.5 w-3.5" />
+                      {t('verificationCamera.uploadFromCamera')}
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        capture="environment"
+                        onChange={handleFallbackFileChange}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
                 </div>
               </div>
             )}
