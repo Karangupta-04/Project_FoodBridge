@@ -296,6 +296,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - Added mutually exclusive Raw Food, Cooked Food, and Unclassified legacy filters to Explore and the NGO discovery view, with matching EN/HI labels and classification badges.
    - Added nullable `food_preparation_type` plus a constraint, index, and trigger to `supabase/schema.sql`; added the additive migration `supabase/migrations/20261212_food_preparation_type.sql`. Existing records remain `NULL` rather than being guessed into a category; new inserts must provide an allowed value and typed records cannot be reset to NULL.
    - Annotated only known demo seed examples and retained the ambiguous packaged dry sample as unclassified.
+    - `npm.cmd run build` completed successfully (with the existing large-chunk advisory). Changes were pushed to branch `KaranTesting-` in commit `0b02ae3`; the local Demo Mode dev server is available at `http://127.0.0.1:5173/`.
 
 ---
 
@@ -352,9 +353,9 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ## L. Latest Project State
 
-- **Last Verified Working State:** Previous baseline is documented below; the Raw/Cooked classification changes are implemented in this workspace but have not yet been built or manually walked through.
-- **Most Recent Completed Task:** Implemented mandatory Raw/Cooked listing classification with safe unclassified handling for existing records, an additive Supabase migration, and separate filters in Explore and NGO discovery.
-- **Current Known Issues:** Live Supabase database currently lacks the new table `GRANT`s, `rejection_reason` column, and RPCs until `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` is executed in Supabase SQL Editor; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
-- **Current Git State:** The ZIP provided for this task did not include `.git`; the writable workspace has no commits and no configured remote. The requested target is `KaranTesting`; push remains pending a checkout/remote for that repository.
-- **Last Validation Performed:** No validation has been run for the Raw/Cooked changes yet.
-- **Exact Next Recommended Development Task:** Apply the new classification migration to the live database after review, then build and walk through provider creation/edit and NGO Raw/Cooked/Unclassified filtering in Demo and Live modes.
+- **Last Verified Working State:** Raw/Cooked classification production build completed successfully; Demo Mode app started locally. A manual provider-to-NGO workflow walkthrough has not yet been performed.
+- **Most Recent Completed Task:** Implemented mandatory Raw/Cooked listing classification, safe unclassified handling for old rows, the Supabase migration, bilingual UI labels and NGO discovery filters; pushed to `KaranTesting-` as commit `0b02ae3`.
+- **Current Known Issues:** Apply `supabase/migrations/20261212_food_preparation_type.sql` to existing live databases before publishing classified listings; older listings remain unclassified pending provider review. Live Supabase also requires the prior `20261211_fix_verification_and_food_listings_permissions.sql` migration; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
+- **Current Git State:** Branch `KaranTesting-`, tracking `origin/KaranTesting-`, at commit `0b02ae3` (classification change pushed).
+- **Last Validation Performed:** `npm.cmd run build` passed; `git diff --cached --check` passed. The Vite dev server started at `http://127.0.0.1:5173/`; no browser walkthrough was performed.
+- **Exact Next Recommended Development Task:** Apply the classification migration to the live database after review, then walk through provider creation/edit and NGO Raw/Cooked/Unclassified filtering in Demo and Live modes.
