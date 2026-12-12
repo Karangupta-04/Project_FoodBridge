@@ -107,7 +107,9 @@ export const translations = {
       compPending: 'Pending',
       compProcessing: 'Processing',
       compMatched: 'Matched',
+      compNotMatched: 'Not Matched',
       compReviewRequired: 'Review Required',
+      compComparisonFailed: 'Comparison Failed',
       compManuallyApproved: 'Manually Approved',
       compRejected: 'Rejected',
     },
@@ -454,8 +456,10 @@ export const translations = {
       hideRouteMap: 'Hide Route Map',
       trackMap: 'Track Map',
       confirmSelfPickup: 'Confirm Self-Pickup Received',
+      verifyFoodReceived: 'Verify Food Received',
       confirmFoodReceived: 'Confirm Food Received',
-      confirmCameraTitle: 'Confirm Food Received — NGO Photo',
+      retryComparison: 'Retry Comparison',
+      confirmCameraTitle: 'Verify Food Received — NGO Photo',
       confirmCameraSubtitle: 'Capture received food for "{title}" to trigger verification comparison.',
       submitReceivedPhoto: 'Submit Received Proof',
       showingDistancesFrom: 'Showing distances from:',
@@ -499,6 +503,7 @@ export const translations = {
       handoffNotePlaceholder: 'Optional handoff note (e.g. received by warden)...',
       confirmPickedUp: 'Confirm Food Picked Up (En Route)',
       markDelivered: 'Mark Delivered to NGO',
+      verifyDelivery: 'Verify Delivery',
       submitHandoverProof: 'Submit Handover Proof',
       handoverCameraTitle: 'Submit Handover Proof — Riding Saviour Photo',
       handoverCameraSubtitle: 'Capture food handover for "{title}" at {ngo}.',
@@ -655,6 +660,10 @@ export const translations = {
       adminReviewNotesLabel: 'Admin Review Notes',
       nonConclusiveNote:
         'Automated image similarity assists verification only and is not conclusive proof of authenticity.',
+      notMatchedNote:
+        'Verification failed: photographs did not match. Capture a clearer received-food photo to retry.',
+      comparisonFailedNote:
+        'Image comparison failed. You can retry comparison or capture a new received-food photo.',
       co2MethodologyTitle: 'CO₂ Calculation Methodology',
       co2MethodologyFormula:
         'CO₂ Prevented (kg CO₂e) = Total Meals Rescued × {factor} (kg CO₂e per meal)',
@@ -801,7 +810,9 @@ export const translations = {
       compPending: 'लंबित',
       compProcessing: 'प्रोसेसिंग',
       compMatched: 'मेल खाया',
+      compNotMatched: 'मिलान नहीं हुआ',
       compReviewRequired: 'समीक्षा आवश्यक',
+      compComparisonFailed: 'तुलना विफल',
       compManuallyApproved: 'मैन्युअल स्वीकृत',
       compRejected: 'अस्वीकृत',
     },
@@ -1148,8 +1159,10 @@ export const translations = {
       hideRouteMap: 'मार्ग मानचित्र छिपाएं',
       trackMap: 'मार्ग देखें',
       confirmSelfPickup: 'स्वयं पिकअप प्राप्ति की पुष्टि करें',
+      verifyFoodReceived: 'प्राप्त भोजन सत्यापित करें',
       confirmFoodReceived: 'भोजन प्राप्त होने की पुष्टि करें',
-      confirmCameraTitle: 'भोजन प्राप्ति की पुष्टि — एनजीओ फोटो',
+      retryComparison: 'तुलना पुनः प्रयास करें',
+      confirmCameraTitle: 'प्राप्त भोजन सत्यापित करें — एनजीओ फोटो',
       confirmCameraSubtitle: 'सत्यापन तुलना शुरू करने के लिए "{title}" के प्राप्त भोजन की फोटो लें।',
       submitReceivedPhoto: 'प्राप्ति प्रमाण सबमिट करें',
       showingDistancesFrom: 'दूरी का आधार:',
@@ -1193,6 +1206,7 @@ export const translations = {
       handoffNotePlaceholder: 'वैकल्पिक वितरण टिप्पणी (जैसे: वार्डन को सौंपा गया)...',
       confirmPickedUp: 'भोजन पिकअप की पुष्टि करें (रास्ते में)',
       markDelivered: 'एनजीओ को वितरित चिह्नित करें',
+      verifyDelivery: 'डिलीवरी सत्यापित करें',
       submitHandoverProof: 'हैंडओवर प्रमाण सबमिट करें',
       handoverCameraTitle: 'हैंडओवर प्रमाण — राइडिंग सेवियर फोटो',
       handoverCameraSubtitle: '{ngo} पर "{title}" के भोजन हैंडओवर की फोटो लें।',
@@ -1349,6 +1363,10 @@ export const translations = {
       adminReviewNotesLabel: 'एडमिन समीक्षा टिप्पणी',
       nonConclusiveNote:
         'स्वचालित छवि समानता केवल सत्यापन में सहायता करती है और प्रामाणिकता का निर्णायक प्रमाण नहीं है।',
+      notMatchedNote:
+        'सत्यापन विफल: तस्वीरें मेल नहीं खाईं। पुनः प्रयास करने के लिए कृपया प्राप्त भोजन की स्पष्ट फोटो लें।',
+      comparisonFailedNote:
+        'छवि तुलना विफल रही। आप तुलना पुनः प्रयास कर सकते हैं या नई प्राप्त-भोजन फोटो ले सकते हैं।',
       co2MethodologyTitle: 'CO₂ गणना पद्धति',
       co2MethodologyFormula:
         'रोका गया CO₂ उत्सर्जन (किग्रा CO₂e) = कुल बचाए गए भोजन × {factor} (किग्रा CO₂e प्रति भोजन)',

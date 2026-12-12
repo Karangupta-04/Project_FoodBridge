@@ -235,7 +235,9 @@ alter table public.delivery_tasks
       'Pending',
       'Processing',
       'Matched',
+      'Not Matched',
       'Review Required',
+      'Comparison Failed',
       'Manually Approved',
       'Rejected'
     )
@@ -273,11 +275,7 @@ create index if not exists idx_delivery_tasks_delivery_status
 create index if not exists idx_delivery_tasks_image_comparison_status
   on public.delivery_tasks(image_comparison_status);
 
-alter table public.delivery_tasks
-  drop constraint if exists chk_delivery_volunteer_not_provider;
-alter table public.delivery_tasks
-  add constraint chk_delivery_volunteer_not_provider
-  check (volunteer_id is null or volunteer_id <> provider_id);
+-- Self-delivery is allowed for dual-role Provider/Riding Saviour accounts.
 
 -- =============================================================================
 -- 4A. VERIFICATION SETTINGS, AUDIT EVENTS & NOTIFICATIONS
@@ -1183,7 +1181,6 @@ create policy "Volunteers can claim unassigned tasks or update own tasks"
     or (
       volunteer_id is null
       and status = 'awaiting_volunteer'
-      and provider_id <> auth.uid()
       and public.has_capability('volunteer')
       and (
         public.is_verified_user()
@@ -1196,14 +1193,9 @@ create policy "Volunteers can claim unassigned tasks or update own tasks"
   )
   with check (
     public.is_admin()
-    or (
-      (volunteer_id is null or volunteer_id <> provider_id)
-      and (
-        provider_id = auth.uid()
-        or ngo_id = auth.uid()
-        or volunteer_id = auth.uid()
-      )
-    )
+    or provider_id = auth.uid()
+    or ngo_id = auth.uid()
+    or volunteer_id = auth.uid()
   );
 
 -- ACTIVITY LOGS POLICIES
@@ -1379,11 +1371,6 @@ begin
 
   if task_row.volunteer_id is distinct from caller_id then
     raise exception 'Only the assigned Riding Saviour can submit handover proof.'
-      using errcode = '42501';
-  end if;
-
-  if task_row.provider_id = caller_id then
-    raise exception 'Providers cannot submit delivery handover proof for their own listing.'
       using errcode = '42501';
   end if;
 
@@ -1599,11 +1586,14 @@ begin
 end;
 $$;
 
+drop function if exists public.complete_delivery_image_comparison(uuid, numeric, boolean, jsonb);
+
 create or replace function public.complete_delivery_image_comparison(
   p_delivery_id uuid,
   p_similarity_score numeric,
   p_passed boolean,
-  p_details jsonb default '{}'::jsonb
+  p_details jsonb default '{}'::jsonb,
+  p_outcome text default null
 )
 returns public.delivery_tasks
 language plpgsql
@@ -1618,6 +1608,7 @@ declare
   next_enum_status text;
   admin_rec record;
   listing_title text;
+  resolved_outcome text;
 begin
   if auth.role() <> 'service_role' and current_user not in ('postgres', 'supabase_admin') then
     raise exception 'Image comparison results can only be recorded by the backend verification service.'
@@ -1642,10 +1633,27 @@ begin
     return task_row;
   end if;
 
-  if p_passed then
+  resolved_outcome := coalesce(
+    nullif(trim(p_outcome), ''),
+    case when p_passed then 'Matched' else 'Review Required' end
+  );
+
+  if resolved_outcome not in ('Matched', 'Review Required', 'Not Matched', 'Comparison Failed') then
+    resolved_outcome := case when p_passed then 'Matched' else 'Review Required' end;
+  end if;
+
+  if resolved_outcome = 'Matched' then
     next_comp_status := 'Matched';
     next_del_status := 'Verified';
     next_enum_status := 'verified';
+  elsif resolved_outcome = 'Not Matched' then
+    next_comp_status := 'Not Matched';
+    next_del_status := 'Delivered';
+    next_enum_status := 'delivered';
+  elsif resolved_outcome = 'Comparison Failed' then
+    next_comp_status := 'Comparison Failed';
+    next_del_status := 'Delivered';
+    next_enum_status := 'delivered';
   else
     next_comp_status := 'Review Required';
     next_del_status := 'Delivered';
@@ -1678,14 +1686,19 @@ begin
   ) values (
     p_delivery_id,
     null,
-    case when p_passed then 'comparison_matched' else 'comparison_review_required' end,
+    case next_comp_status
+      when 'Matched' then 'comparison_matched'
+      when 'Not Matched' then 'comparison_not_matched'
+      when 'Comparison Failed' then 'comparison_failed'
+      else 'comparison_review_required'
+    end,
     updated_row.delivery_status,
     updated_row.image_comparison_status,
     updated_row.similarity_score,
     coalesce(p_details, '{}'::jsonb)
   );
 
-  if p_passed then
+  if next_comp_status = 'Matched' then
     insert into public.notifications (recipient_id, delivery_id, type, title, message)
     values
       (
@@ -1716,7 +1729,17 @@ begin
           updated_row.delivery_code, coalesce(listing_title, 'Food Batch'), round(p_similarity_score))
       );
     end if;
-  else
+  elsif next_comp_status = 'Not Matched' then
+    insert into public.notifications (recipient_id, delivery_id, type, title, message)
+    values (
+      task_row.ngo_id,
+      p_delivery_id,
+      'verification_not_matched',
+      'Verification Failed: Photos Did Not Match',
+      format('Delivery %s (%s) scored %s%% similarity and did not match. Please capture a clearer received-food photo to retry.',
+        updated_row.delivery_code, coalesce(listing_title, 'Food Batch'), round(p_similarity_score))
+    );
+  elsif next_comp_status = 'Review Required' then
     for admin_rec in select id from public.profiles where role = 'admin' loop
       insert into public.notifications (recipient_id, delivery_id, type, title, message)
       values (
@@ -1738,7 +1761,12 @@ begin
     summary
   ) values (
     null,
-    case when p_passed then 'delivery_image_matched' else 'delivery_image_review_required' end,
+    case next_comp_status
+      when 'Matched' then 'delivery_image_matched'
+      when 'Not Matched' then 'delivery_image_not_matched'
+      when 'Comparison Failed' then 'delivery_image_comparison_failed'
+      else 'delivery_image_review_required'
+    end,
     'delivery_task',
     p_delivery_id,
     format(
@@ -1748,6 +1776,72 @@ begin
       next_comp_status,
       next_del_status
     )
+  );
+
+  return updated_row;
+end;
+$$;
+
+create or replace function public.mark_delivery_comparison_failed(
+  p_delivery_id uuid,
+  p_reason text default null
+)
+returns public.delivery_tasks
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  caller_id uuid := auth.uid();
+  task_row public.delivery_tasks;
+  updated_row public.delivery_tasks;
+begin
+  if caller_id is null then
+    raise exception 'Authentication required.' using errcode = '42501';
+  end if;
+
+  select * into task_row
+  from public.delivery_tasks
+  where id = p_delivery_id
+  for update;
+
+  if task_row.id is null then
+    raise exception 'Delivery task not found.' using errcode = 'P0002';
+  end if;
+
+  if task_row.ngo_id is distinct from caller_id and not public.is_admin() then
+    raise exception 'Only the assigned NGO or an Admin can mark comparison failed.'
+      using errcode = '42501';
+  end if;
+
+  if task_row.image_comparison_status in ('Matched', 'Review Required', 'Manually Approved', 'Rejected') then
+    return task_row;
+  end if;
+
+  perform set_config('app.trusted_delivery_op', 'true', true);
+
+  update public.delivery_tasks
+  set
+    image_comparison_status = 'Comparison Failed',
+    delivery_status = 'Delivered',
+    status = 'delivered'::public.delivery_status
+  where id = p_delivery_id
+  returning * into updated_row;
+
+  insert into public.delivery_verification_events (
+    delivery_id,
+    actor_id,
+    event_type,
+    delivery_status_after,
+    image_comparison_status_after,
+    notes
+  ) values (
+    p_delivery_id,
+    caller_id,
+    'comparison_failed',
+    updated_row.delivery_status,
+    updated_row.image_comparison_status,
+    nullif(trim(coalesce(p_reason, '')), '')
   );
 
   return updated_row;
@@ -1965,7 +2059,8 @@ grant all on public.notifications to service_role;
 
 grant execute on function public.submit_rider_handover_proof(uuid, text, text) to authenticated;
 grant execute on function public.submit_ngo_received_proof(uuid, text) to authenticated;
-grant execute on function public.complete_delivery_image_comparison(uuid, numeric, boolean, jsonb) to service_role;
+grant execute on function public.complete_delivery_image_comparison(uuid, numeric, boolean, jsonb, text) to service_role;
+grant execute on function public.mark_delivery_comparison_failed(uuid, text) to authenticated;
 grant execute on function public.admin_review_delivery_verification(uuid, text, text) to authenticated;
 grant execute on function public.update_similarity_threshold(numeric) to authenticated;
 grant execute on function public.mark_notification_read(uuid) to authenticated;
@@ -2095,7 +2190,6 @@ begin
   if operation in ('insert', 'update') then
     if stage = 'rider' and file_name ~ '^handover\.(jpg|jpeg|png|webp)$' then
       return auth.uid() = task_row.volunteer_id
-        and task_row.provider_id <> auth.uid()
         and task_row.delivery_status in ('Picked Up', 'Delivered')
         and task_row.rider_photo_path is null;
     end if;
@@ -2104,7 +2198,10 @@ begin
       return auth.uid() = task_row.ngo_id
         and task_row.delivery_status = 'Delivered'
         and task_row.rider_photo_path is not null
-        and task_row.ngo_photo_path is null;
+        and (
+          task_row.ngo_photo_path is null
+          or task_row.image_comparison_status in ('Not Matched', 'Comparison Failed')
+        );
     end if;
 
     return false;

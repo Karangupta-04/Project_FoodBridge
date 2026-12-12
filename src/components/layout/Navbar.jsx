@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Sprout,
   Menu,
@@ -16,20 +16,54 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { ROLE_META, isDualRoleUser } from '../../utils/formatters';
+import { ROLE_META, hasCapability } from '../../utils/formatters';
 import { dataService } from '../../services/dataService';
 
 export function Navbar() {
-  const { profile, isLiveBackend, signInAsDemoPersona, signOut, resetDemo } = useAuth();
+  const {
+    profile,
+    isLiveBackend,
+    signInAsDemoPersona,
+    signOut,
+    resetDemo,
+    activateCapability,
+  } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { language, setLanguage, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
 
   const demoPersonas = !isLiveBackend ? dataService.getDemoPersonas() : [];
   const dashboardPath = profile ? ROLE_META[profile.role]?.dashboardPath || '/' : '/auth';
-  const dualRole = isDualRoleUser(profile);
+  const canSwitchProviderVolunteer = Boolean(
+    profile && ['provider', 'volunteer'].includes(profile.role)
+  );
+
+  const handleWorkspaceSwitch = async (targetRole) => {
+    const targetPath =
+      targetRole === 'volunteer' ? '/dashboard/volunteer' : '/dashboard/provider';
+    if (!profile) return;
+    if (hasCapability(profile, targetRole)) {
+      setMobileOpen(false);
+      navigate(targetPath);
+      return;
+    }
+    if (switchingRole) return;
+    setSwitchingRole(targetRole);
+    try {
+      await activateCapability(targetRole);
+      setMobileOpen(false);
+      navigate(targetPath);
+    } catch {
+      setMobileOpen(false);
+      navigate(dashboardPath);
+    } finally {
+      setSwitchingRole('');
+    }
+  };
 
   const handleDemoSwitch = async (persona) => {
     await signInAsDemoPersona(persona.id);
@@ -149,32 +183,36 @@ export function Navbar() {
             {t('nav.liveSurplusMap')}
           </NavLink>
 
-          {profile && dualRole ? (
+          {profile && canSwitchProviderVolunteer ? (
             <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-canvas p-1 dark:border-slate-700 dark:bg-[#16221D]">
-              <NavLink
-                to="/dashboard/provider"
-                className={({ isActive }) =>
-                  `whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    isActive
-                      ? 'bg-forest-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
-                  }`
-                }
+              <button
+                type="button"
+                disabled={Boolean(switchingRole) || profile.verification_status === 'rejected'}
+                onClick={() => handleWorkspaceSwitch('provider')}
+                className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  location.pathname === '/dashboard/provider'
+                    ? 'bg-forest-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
+                }`}
               >
-                {t('roles.provider.shortLabel')}
-              </NavLink>
-              <NavLink
-                to="/dashboard/volunteer"
-                className={({ isActive }) =>
-                  `whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    isActive
-                      ? 'bg-forest-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
-                  }`
-                }
+                {switchingRole === 'provider'
+                  ? t('dualRole.activating')
+                  : t('roles.provider.shortLabel')}
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(switchingRole) || profile.verification_status === 'rejected'}
+                onClick={() => handleWorkspaceSwitch('volunteer')}
+                className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  location.pathname === '/dashboard/volunteer'
+                    ? 'bg-forest-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
+                }`}
               >
-                {t('roles.volunteer.shortLabel')}
-              </NavLink>
+                {switchingRole === 'volunteer'
+                  ? t('dualRole.activating')
+                  : t('roles.volunteer.shortLabel')}
+              </button>
             </div>
           ) : (
             profile && (
@@ -302,22 +340,32 @@ export function Navbar() {
             >
               {t('nav.liveSurplusMap')}
             </Link>
-            {profile && dualRole ? (
+            {profile && canSwitchProviderVolunteer ? (
               <>
-                <Link
-                  to="/dashboard/provider"
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-xl bg-forest-50 px-3 py-2 text-sm font-semibold text-forest-700"
+                <button
+                  type="button"
+                  disabled={Boolean(switchingRole) || profile.verification_status === 'rejected'}
+                  onClick={() => handleWorkspaceSwitch('provider')}
+                  className={`rounded-xl px-3 py-2 text-left text-sm font-semibold ${
+                    location.pathname === '/dashboard/provider'
+                      ? 'bg-forest-600 text-white'
+                      : 'bg-forest-50 text-forest-700'
+                  }`}
                 >
                   {t('dualRole.myProviderDashboard')}
-                </Link>
-                <Link
-                  to="/dashboard/volunteer"
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-xl bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(switchingRole) || profile.verification_status === 'rejected'}
+                  onClick={() => handleWorkspaceSwitch('volunteer')}
+                  className={`rounded-xl px-3 py-2 text-left text-sm font-semibold ${
+                    location.pathname === '/dashboard/volunteer'
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200'
+                  }`}
                 >
                   {t('dualRole.myVolunteerDashboard')}
-                </Link>
+                </button>
               </>
             ) : (
               profile && (

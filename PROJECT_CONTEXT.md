@@ -88,8 +88,10 @@ Project_FoodBridge/
 │   └── migrations/
 │       ├── 20261211_dual_role_capabilities.sql # Additive dual-role user_capabilities migration + RLS + schema reload
 │       ├── 20261211_fix_verification_and_food_listings_permissions.sql # Table GRANTs, rejection_reason, admin_verify_user RPC, safe partner RPCs & tightened RLS
-│       └── 20261212_two_stage_camera_verification.sql # Independent delivery_status & image_comparison_status, private delivery-verification bucket, audit & notifications
-│       └── 20261212_platform_settings_co2_factor.sql # Additive platform_settings table (co2_factor_per_meal = 1.15), RLS & updated get_platform_stats() RPC
+│       ├── 20261212_two_stage_camera_verification.sql # Independent delivery_status & image_comparison_status, private delivery-verification bucket, audit & notifications
+│       ├── 20261212_image_comparison_outcomes_and_retry.sql # 3-way comparison outcomes (Matched / Not Matched / Review Required), Comparison Failed & retry RPC
+│       ├── 20261212_allow_self_delivery_dual_role.sql # Allow dual-role Provider/Riding Saviour accounts to claim and deliver own listings
+│       ├── 20261212_platform_settings_co2_factor.sql # Additive platform_settings table (co2_factor_per_meal = 1.15), RLS & updated get_platform_stats() RPC
 │       └── 20261212_food_preparation_type.sql # Nullable legacy-safe Raw/Cooked classification + insert/update trigger
 └── src/
     ├── App.jsx                     # ThemeProvider, AuthProvider, BrowserRouter, route definitions
@@ -191,7 +193,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - `status` (`public.delivery_status default 'awaiting_volunteer'`)
    - **Independent Status Columns:**
      - `delivery_status` (`text not null default 'Pending'`, CHECK `in ('Pending', 'Picked Up', 'Delivered', 'Verified', 'Cancelled')`)
-     - `image_comparison_status` (`text not null default 'Pending'`, CHECK `in ('Pending', 'Processing', 'Matched', 'Review Required', 'Manually Approved', 'Rejected')`)
+     - `image_comparison_status` (`text not null default 'Pending'`, CHECK `in ('Pending', 'Processing', 'Matched', 'Not Matched', 'Review Required', 'Comparison Failed', 'Manually Approved', 'Rejected')`)
    - **Two-Stage Verification Columns:** `rider_photo_path`, `ngo_photo_path`, `rider_verified_at`, `ngo_verified_at`, `ngo_verified_by`, `similarity_score` (`numeric(5,2)`), `comparison_details` (`jsonb`), `comparison_completed_at`, `admin_reviewed_by`, `admin_reviewed_at`, `admin_review_notes`
    - `claimed_at`, `picked_up_at`, `delivered_at`, `delivery_notes`, `created_at`, `updated_at`
    - Indexes: `idx_delivery_tasks_status`, `idx_delivery_tasks_volunteer`, `idx_delivery_tasks_delivery_code`, `idx_delivery_tasks_delivery_status`, `idx_delivery_tasks_image_comparison_status`
@@ -336,6 +338,12 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - Updated `src/services/dataService.js` (`getCo2FactorPerMeal()` + `getPlatformStats()`) so Live Mode (both RPC and JS fallback) reads from `public.platform_settings`, while Demo Mode and DB-failure fallbacks safely use `CO2_FACTOR_PER_MEAL` (`1.15`) from `src/config/impact.js`.
    - Added a bilingual (EN/HI) **CO₂ Calculation Methodology** disclosure to `src/pages/AdminDashboard.jsx` (bound dynamically to `stats?.co2FactorPerMeal ?? CO2_FACTOR_PER_MEAL`) and added corresponding translation keys under `admin` in `src/i18n/translations.js`.
    - Preserved existing KPI calculations (`Math.round(totalMealsRescued * factor)`), Demo Mode `1,240`-meal baseline, and Live Mode database-only completed servings behavior.
+10. **2026-12-12 — Multi-Role Navigation, NGO `Verify Food Received` Flow & 3-Way Image Comparison**
+    - Updated `Navbar.jsx` (desktop + mobile) and `DualRoleWorkspaceBar.jsx` so any `provider` or `volunteer` account always sees both `Provider` and `Riding Saviour` dashboard tabs and can switch between them in one click (seamlessly activating the secondary capability if not yet enabled, without logging out or overwriting `profiles.role`).
+    - Updated `VolunteerDashboard.jsx` (`Verify Delivery` button) and `NgoDashboard.jsx` (dedicated `Verify Food Received` button opening `CameraCaptureModal` with `Confirm Food Received` submit action, plus `Retry Comparison` action on `Comparison Failed` / `Processing`).
+    - Added `supabase/migrations/20261212_image_comparison_outcomes_and_retry.sql` and synchronized `supabase/schema.sql`, `supabase/functions/compare-delivery-images/index.ts`, and `src/services/dataService.js` to produce 3-way comparison results (`Matched`, `Review Required`, `Not Matched`) plus `Comparison Failed` handling via `mark_delivery_comparison_failed` RPC and retry support in `submit_ngo_received_proof`.
+    - Added `supabase/migrations/20261212_allow_self_delivery_dual_role.sql` and updated `VolunteerDashboard.jsx`, `dataService.js`, and `schema.sql` so dual-role Provider/Riding Saviour accounts can claim and deliver their own food listings when requested by an NGO.
+    - Updated `StatusBadge.jsx`, `DeliveryVerificationCard.jsx`, `AdminDashboard.jsx`, and `src/i18n/translations.js` (EN/HI) for the new statuses and failure/retry messages.
 9. **2026-12-12 — Mandatory Raw/Cooked Food Classification**
    - Added a required, no-default Raw/Cooked radio selection to the provider listing form and service validation; existing listings opened for edit require an explicit selection before saving.
    - Added mutually exclusive Raw Food, Cooked Food, and Unclassified legacy filters to Explore and the NGO discovery view, with matching EN/HI labels and classification badges.
@@ -406,10 +414,10 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ## L. Latest Project State
 
-- **Last Verified Working State:** Two-stage camera verification implemented across Frontend, PostgreSQL schema/migration, private Storage policies, and Supabase Edge Function with independent `delivery_status` and `image_comparison_status` fields.
-- **Most Recent Completed Task:** Added `20261212_two_stage_camera_verification.sql`, synchronized `schema.sql`, created `compare-delivery-images` Edge Function, `CameraCaptureModal.jsx`, `DeliveryVerificationCard.jsx`, `imageSimilarity.js`, updated all 4 role dashboards + `dataService.js` + `StatusBadge.jsx` + `translations.js` (EN/HI), and verified production build + Demo Mode scenario tests.
-- **Current Known Issues:** Live Supabase database requires executing `20261211_fix_verification_and_food_listings_permissions.sql` and `20261212_two_stage_camera_verification.sql` in Supabase SQL Editor and deploying `supabase/functions/compare-delivery-images`; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
-- **Current Git State:** Branch `KamalTesting` (uncommitted implementation of two-stage camera verification).
+- **Last Verified Working State:** Multi-role navigation switching, NGO `Verify Food Received` + `Confirm Food Received` camera verification, Riding Saviour `Verify Delivery` button, and 3-way image comparison (`Matched` / `Not Matched` / `Review Required` + `Comparison Failed` retry) implemented across frontend, Edge Function, and SQL migration.
+- **Most Recent Completed Task:** Added `supabase/migrations/20261212_image_comparison_outcomes_and_retry.sql`, updated `supabase/schema.sql`, `compare-delivery-images/index.ts`, `dataService.js`, `Navbar.jsx`, `DualRoleWorkspaceBar.jsx`, `NgoDashboard.jsx`, `VolunteerDashboard.jsx`, `AdminDashboard.jsx`, `DeliveryVerificationCard.jsx`, `StatusBadge.jsx`, and `translations.js`.
+- **Current Known Issues:** Live Supabase database requires executing `20261211_fix_verification_and_food_listings_permissions.sql`, `20261212_two_stage_camera_verification.sql`, and `20261212_image_comparison_outcomes_and_retry.sql` in Supabase SQL Editor and deploying `supabase/functions/compare-delivery-images`; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
+- **Current Git State:** Branch `KamalTesting` with local updates for dual-role navigation, NGO camera verification, and 3-way image comparison.
 - **Last Validation Performed:** `npm.cmd run build` and Vite SSR Demo Mode end-to-end scenario tests (`verify_two_stage.mjs`) verifying Stage 1 handover proof, Stage 2 matched & review-required comparisons, Admin manual approve/reject, threshold config, and 574-key EN/HI parity.
 - **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261212_two_stage_camera_verification.sql` (and `20261211_fix_verification_and_food_listings_permissions.sql` if not yet applied) in Supabase SQL Editor, deploy `supabase functions deploy compare-delivery-images`, and test the two-stage camera verification flow end-to-end against Live Supabase.
 - **Last Verified Working State:** Implemented `public.platform_settings` (`co2_factor_per_meal = 1.15`) as the Live Mode single source of truth for CO₂ factor configuration, wired `dataService.getPlatformStats()` (RPC + JS fallback) and `AdminDashboard.jsx` disclosure to the active factor, and preserved Demo Mode / DB-outage fallback (`CO2_FACTOR_PER_MEAL = 1.15`).

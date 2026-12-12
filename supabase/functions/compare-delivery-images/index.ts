@@ -381,7 +381,14 @@ Deno.serve(async (req) => {
       : Number(settingsRow?.similarity_threshold ?? 70);
 
     const comparison = compareImages(riderBytes, ngoBytes);
-    const passed = comparison.similarityScore >= threshold;
+    const reviewFloor = Math.max(25, threshold - 25);
+    let outcome: 'Matched' | 'Review Required' | 'Not Matched' = 'Not Matched';
+    if (comparison.similarityScore >= threshold) {
+      outcome = 'Matched';
+    } else if (comparison.similarityScore >= reviewFloor) {
+      outcome = 'Review Required';
+    }
+    const passed = outcome === 'Matched';
 
     const { data: updatedTask, error: rpcErr } = await adminClient.rpc(
       'complete_delivery_image_comparison',
@@ -392,13 +399,16 @@ Deno.serve(async (req) => {
         p_details: {
           ...comparison.details,
           threshold_used: threshold,
+          review_floor_used: reviewFloor,
+          outcome,
         },
+        p_outcome: outcome,
       }
     );
 
     if (rpcErr) throw rpcErr;
 
-    return new Response(JSON.stringify({ delivery: updatedTask, passed }), {
+    return new Response(JSON.stringify({ delivery: updatedTask, passed, outcome }), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
