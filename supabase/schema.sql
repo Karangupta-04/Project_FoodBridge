@@ -76,7 +76,7 @@ create table if not exists public.food_listings (
   id uuid primary key default gen_random_uuid(),
   provider_id uuid not null references public.profiles(id) on delete cascade,
   title text not null,
-  description text not null,
+  description text not null default '',
   category text not null check (category in ('Cooked Meals', 'Bakery & Bread', 'Produce & Groceries', 'Packaged / Dry')),
   dietary_tags text[] not null default '{}',
   quantity_value numeric(10, 2) not null check (quantity_value > 0),

@@ -385,6 +385,18 @@ export function NgoDashboard() {
                         {t(`categories.${item.category}`) !== `categories.${item.category}` ? t(`categories.${item.category}`) : item.category} &middot; {t('common.servingsCount', { count: item.servings_estimate })}
                       </span>
                       <h3 className="mt-1 text-sm font-bold text-charcoal">{item.title}</h3>
+                      {item.dietary_tags?.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {item.dietary_tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                            >
+                              {t(`dietary.${tag}`) !== `dietary.${tag}` ? t(`dietary.${tag}`) : tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1 truncate">
                           <MapPin className="h-3.5 w-3.5 shrink-0" />

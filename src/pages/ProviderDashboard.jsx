@@ -443,7 +443,6 @@ export function ProviderDashboard() {
                 </label>
                 <textarea
                   rows={3}
-                  required
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   placeholder={t('provider.descriptionPlaceholder')}

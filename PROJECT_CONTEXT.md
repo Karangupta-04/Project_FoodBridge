@@ -161,7 +161,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 2. **`public.food_listings`**
    - `id` (`uuid`, PK, `default gen_random_uuid()`)
    - `provider_id` (`uuid not null`, FK → `public.profiles(id) on delete cascade`)
-   - `title`, `description`, `category` (CHECK: `'Cooked Meals'`, `'Bakery & Bread'`, `'Produce & Groceries'`, `'Packaged / Dry'`), `dietary_tags` (`text[]`)
+   - `title`, `description` (`text not null default ''`, optional in UI/service), `category` (CHECK: `'Cooked Meals'`, `'Bakery & Bread'`, `'Produce & Groceries'`, `'Packaged / Dry'`), `dietary_tags` (`text[]`)
    - `quantity_value` (`numeric(10,2) > 0`), `quantity_unit` (`text default 'meals'`), `servings_estimate` (`integer > 0`)
    - `prepared_at`, `expires_at` (`timestamptz`), `pickup_address` (`text not null`), `latitude` (`double precision not null`), `longitude` (`double precision not null`), `pickup_instructions`, `image_url`
    - `status` (`public.listing_status not null default 'available'`), `created_at`, `updated_at`
@@ -290,6 +290,9 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - Diagnosed live Supabase `42501 permission denied for table food_listings` (missing PostgreSQL table `GRANT`s on `public.food_listings` and sibling tables, plus `profiles` RLS blocking joined `provider:profiles!provider_id(*)` reads) and fixed `AdminDashboard.jsx` missing imports (`getProfileCapabilities`, `CAPABILITY_META`).
    - Added `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` and synchronized `supabase/schema.sql` with: `GRANT`s for `anon`/`authenticated`/`service_role`, `profiles.rejection_reason`, `admin_verify_user` & `activate_user_capability` `SECURITY DEFINER` RPCs, `handle_capability_activation` trigger (requiring Admin verification when a Riding Savior activates Provider capability), `enforce_food_listing_update` trigger, and safe `get_public_org_summaries` / `get_participant_profiles` / `get_platform_stats` RPCs.
    - Updated `src/services/dataService.js`, `src/context/AuthContext.jsx`, `src/pages/AdminDashboard.jsx` (role filter, profile review modal, mandatory rejection reason modal, error handling), `src/pages/ProviderDashboard.jsx` (header verification badge & unverified publish lock), `src/pages/ProfilePage.jsx`, `src/components/common/VerificationBanner.jsx` (rejection reason display), `src/App.jsx` (`/admin` route redirect to `/dashboard/admin`), `src/components/layout/Footer.jsx` (Admin Console link), `src/components/common/ProtectedRoute.jsx` (clear Admin Access Required guidance for non-admins), `src/pages/AuthPage.jsx` (Live Mode Admin Console sign-in guidance), and `src/i18n/translations.js` (EN/HI).
+9. **2026-12-12 — Optional Food Description & New Dietary Tags (`Contain Eggs`, `Dairy Free`)**
+   - Removed `required` from the `description` textarea in `src/pages/ProviderDashboard.jsx`, defaulted empty descriptions to `''` in `dataService.createListing` and `supabase/schema.sql` (`description text not null default ''`), and updated `provider.descriptionLabel` (`(Optional)` / `(वैकल्पिक)`) in `src/i18n/translations.js`.
+   - Added `'Contain Eggs'` and `'Dairy Free'` to `DIETARY_OPTIONS` in `src/utils/formatters.js` with `en`/`hi` translations in `src/i18n/translations.js`, and ensured dietary tags render on `NgoDashboard.jsx` Discover cards and `ExplorePage.jsx` details modal (hiding empty descriptions cleanly).
 
 ---
 
@@ -343,9 +346,9 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ## L. Latest Project State
 
-- **Last Verified Working State:** Fixed Admin verification workflow (with profile review & mandatory rejection reasons), dual-role Provider verification gate, and `food_listings` permissions & RLS in code and SQL migration.
-- **Most Recent Completed Task:** Created `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql`, synchronized `supabase/schema.sql`, updated `dataService.js`, `AuthContext.jsx`, `AdminDashboard.jsx`, `ProviderDashboard.jsx`, `ProfilePage.jsx`, `VerificationBanner.jsx`, and `translations.js`, and verified production build + Demo Mode scenario tests.
+- **Last Verified Working State:** Made food description optional in `ProviderDashboard.jsx`, `dataService.js`, and `supabase/schema.sql`, added `Contain Eggs` & `Dairy Free` dietary tags (`en`/`hi`) across `formatters.js`, `NgoDashboard.jsx`, and `ExplorePage.jsx`, and verified `npm run build`.
+- **Most Recent Completed Task:** Removed mandatory food description validation and added `Contain Eggs` and `Dairy Free` dietary tags across Provider, Explore, and NGO views.
 - **Current Known Issues:** Live Supabase database currently lacks the new table `GRANT`s, `rejection_reason` column, and RPCs until `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` is executed in Supabase SQL Editor; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
-- **Current Git State:** Branch `Kamal_testing` (uncommitted fixes for verification workflow & `food_listings` permissions).
-- **Last Validation Performed:** `npm.cmd run build`, Vite SSR module + Demo Mode scenario verification (`verify_issues.mjs`), and read-only live Supabase REST probe (confirmed `42501` prior to running SQL migration).
+- **Current Git State:** Branch `KaranTesting` (uncommitted edits for optional description & new dietary tags).
+- **Last Validation Performed:** `npm run build` passed (`vite v7.3.8`, `1707 modules transformed`, `✓ built in 6.66s`, exit code 0) after all edits.
 - **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` in Supabase SQL Editor, promote your admin profile if needed, and run the 10 live verification & `food_listings` scenarios in the browser.

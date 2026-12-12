@@ -621,6 +621,7 @@ export const dataService = {
 
     const cleanPayload = {
       ...payload,
+      description: typeof payload.description === 'string' ? payload.description.trim() : '',
       quantity_value: Number(payload.quantity_value),
       servings_estimate: Number(payload.servings_estimate),
       prepared_at: payload.prepared_at || new Date().toISOString(),

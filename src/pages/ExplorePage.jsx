@@ -619,9 +619,24 @@ export function ExplorePage() {
               </div>
             </div>
 
-            <p className="mt-4 text-xs leading-relaxed text-slate-600">
-              {detailListing.description}
-            </p>
+            {detailListing.description && (
+              <p className="mt-4 text-xs leading-relaxed text-slate-600">
+                {detailListing.description}
+              </p>
+            )}
+
+            {detailListing.dietary_tags?.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {detailListing.dietary_tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    {t(`dietary.${tag}`) !== `dietary.${tag}` ? t(`dietary.${tag}`) : tag}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {isValidCoordinates(detailListing.latitude, detailListing.longitude) && (
               <div className="mt-4">
