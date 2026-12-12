@@ -69,23 +69,41 @@ export function AdminDashboard() {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewDeliveryError, setReviewDeliveryError] = useState('');
 
+  // NGO Self-Pickup camera verification oversight state
+  const [selfPickups, setSelfPickups] = useState([]);
+  const [selfPickupFilter, setSelfPickupFilter] = useState('all');
+  const [reviewSelfPickup, setReviewSelfPickup] = useState(null);
+  const [selfPickupPhotoUrl, setSelfPickupPhotoUrl] = useState(null);
+  const [loadingSelfPickupPhoto, setLoadingSelfPickupPhoto] = useState(false);
+  const [selfPickupReviewNotes, setSelfPickupReviewNotes] = useState('');
+  const [selfPickupReviewBusy, setSelfPickupReviewBusy] = useState(false);
+  const [selfPickupReviewError, setSelfPickupReviewError] = useState('');
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setActionError('');
     try {
-      const [u, l, act, s, dels, settings] = await Promise.all([
+      const [u, l, act, s, dels, settings, reqs] = await Promise.all([
         dataService.listUsers(),
         dataService.listListings({ includeAll: true }),
         dataService.listActivityLogs(),
         dataService.getPlatformStats(),
         dataService.listDeliveries(),
         dataService.getVerificationSettings(),
+        dataService.listRequests(),
       ]);
       setUsers(u);
       setListings(l);
       setLogs(act);
       setStats(s);
       setDeliveries(dels);
+      setSelfPickups(
+        (reqs || []).filter(
+          (r) =>
+            r.delivery_preference === 'self_pickup' &&
+            ['approved', 'completed'].includes(r.status)
+        )
+      );
       if (settings?.similarity_threshold !== undefined) {
         setThresholdInput(String(settings.similarity_threshold));
       }
@@ -242,6 +260,56 @@ export function AdminDashboard() {
     if (deliveryFilter === 'all') return true;
     return getImageComparisonStatus(d) === deliveryFilter;
   });
+
+  const selfPickupReviewCount = selfPickups.filter((r) =>
+    ['failed', 'review_required'].includes(r.image_verification_status)
+  ).length;
+
+  const filteredSelfPickups = selfPickups.filter((r) => {
+    if (selfPickupFilter === 'all') return true;
+    return (r.image_verification_status || 'pending') === selfPickupFilter;
+  });
+
+  const openSelfPickupReview = async (req) => {
+    setReviewSelfPickup(req);
+    setSelfPickupReviewNotes(req.admin_review_notes || '');
+    setSelfPickupReviewError('');
+    setSelfPickupPhotoUrl(null);
+    if (!req.ngo_pickup_image_url) return;
+    setLoadingSelfPickupPhoto(true);
+    try {
+      const url = await dataService.getVerificationPhotoUrl(req.ngo_pickup_image_url);
+      setSelfPickupPhotoUrl(url);
+    } catch (err) {
+      setSelfPickupReviewError(err.message || t('verificationCard.photoLoadError'));
+    } finally {
+      setLoadingSelfPickupPhoto(false);
+    }
+  };
+
+  const handleAdminSelfPickupDecision = async (decision) => {
+    if (!reviewSelfPickup) return;
+    if (decision === 'rejected' && !selfPickupReviewNotes.trim()) {
+      setSelfPickupReviewError(t('admin.reviewNotesRequired'));
+      return;
+    }
+    setSelfPickupReviewError('');
+    setSelfPickupReviewBusy(true);
+    try {
+      await dataService.adminReviewSelfPickup({
+        requestId: reviewSelfPickup.id,
+        decision,
+        notes: selfPickupReviewNotes,
+        adminProfile: profile,
+      });
+      setReviewSelfPickup(null);
+      await loadData();
+    } catch (err) {
+      setSelfPickupReviewError(err.message || t('admin.deliveryReviewError'));
+    } finally {
+      setSelfPickupReviewBusy(false);
+    }
+  };
 
   const pendingUsersCount = users.filter(
     (u) => u.verification_status === 'pending'
@@ -676,6 +744,109 @@ export function AdminDashboard() {
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
+
+      {/* NGO Self-Pickup Camera Verifications */}
+      <section className="mt-8 card p-5 sm:p-6">
+        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <Camera className="h-5 w-5 text-forest-600" />
+              <h2 className="text-base font-extrabold text-charcoal">
+                {t('admin.selfPickupVerificationHeading')}
+              </h2>
+              {selfPickupReviewCount > 0 && (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                  {t('admin.reviewRequiredBadge', { count: selfPickupReviewCount })}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {t('admin.selfPickupVerificationSub')}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {[
+            { id: 'all', label: t('admin.filterAll') },
+            { id: 'review_required', label: t('statuses.review_required') },
+            { id: 'failed', label: t('statuses.failed') },
+            { id: 'pending', label: t('statuses.pending') },
+            { id: 'verified', label: t('statuses.verified') },
+            { id: 'manually_approved', label: t('statuses.manually_approved') },
+            { id: 'rejected', label: t('statuses.rejected') },
+          ].map((sf) => (
+            <button
+              key={sf.id}
+              type="button"
+              onClick={() => setSelfPickupFilter(sf.id)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                selfPickupFilter === sf.id
+                  ? 'bg-forest-600 text-white'
+                  : 'bg-canvas text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {sf.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 overflow-x-auto">
+          {filteredSelfPickups.length === 0 ? (
+            <p className="py-8 text-center text-xs text-slate-500">
+              {t('admin.noSelfPickupsMatch')}
+            </p>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <th className="pb-3 pr-4">{t('admin.colBatch')}</th>
+                  <th className="pb-3 pr-4">{t('admin.colPickupStatus')}</th>
+                  <th className="pb-3 pr-4">{t('admin.colVerificationStatus')}</th>
+                  <th className="pb-3 pr-4">{t('verificationCard.similarityScoreLabel')}</th>
+                  <th className="pb-3 text-right">{t('admin.colInspection')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredSelfPickups.map((req) => (
+                  <tr key={req.id}>
+                    <td className="py-3 pr-4">
+                      <div className="font-semibold text-charcoal">
+                        {req.listing?.title || t('ngo.surplusBatchFallback')}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {req.listing?.provider?.organization_name || t('common.provider')} &rarr;{' '}
+                        {req.ngo?.organization_name || 'NGO'}
+                      </div>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <StatusBadge status={req.pickup_status || 'pending_pickup'} />
+                    </td>
+                    <td className="py-3 pr-4">
+                      <StatusBadge status={req.image_verification_status || 'pending'} />
+                    </td>
+                    <td className="py-3 pr-4 font-bold text-indigo-700 dark:text-indigo-300">
+                      {req.verification_result?.similarity_score !== undefined
+                        ? `${Math.round(Number(req.verification_result.similarity_score))}%`
+                        : '—'}
+                    </td>
+                    <td className="py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openSelfPickupReview(req)}
+                        className="btn-secondary inline-flex items-center gap-1 px-3 py-1.5 text-xs"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        {t('admin.inspectPhotos')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}
@@ -1201,6 +1372,158 @@ export function AdminDashboard() {
                     type="button"
                     disabled={reviewBusy}
                     onClick={() => handleAdminDeliveryDecision('Manually Approved')}
+                    className="btn-primary text-xs"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {t('admin.approveManually')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {/* NGO Self-Pickup Verification Inspection & Manual Review Modal */}
+      {reviewSelfPickup && (
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center overflow-y-auto bg-charcoal/55 p-4 backdrop-blur-sm">
+          <div className="my-auto max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-elevated dark:border-slate-800 dark:bg-[#15201B]">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-forest-600">
+                  {t('provider.ngoSelfPickup')}
+                </p>
+                <h2 className="mt-0.5 text-xl font-extrabold text-charcoal">
+                  {reviewSelfPickup.listing?.title || t('ngo.surplusBatchFallback')}
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  {reviewSelfPickup.listing?.provider?.organization_name} &rarr;{' '}
+                  {reviewSelfPickup.ngo?.organization_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewSelfPickup(null)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-charcoal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {selfPickupReviewError && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{selfPickupReviewError}</span>
+              </div>
+            )}
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200/80 bg-canvas p-3 text-xs dark:border-slate-700 dark:bg-[#101A16]">
+                <p className="text-[11px] font-bold text-slate-500">
+                  {t('admin.colPickupStatus')}
+                </p>
+                <div className="mt-1.5">
+                  <StatusBadge status={reviewSelfPickup.pickup_status || 'pending_pickup'} />
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-canvas p-3 text-xs dark:border-slate-700 dark:bg-[#101A16]">
+                <p className="text-[11px] font-bold text-slate-500">
+                  {t('admin.colVerificationStatus')}
+                </p>
+                <div className="mt-1.5">
+                  <StatusBadge status={reviewSelfPickup.image_verification_status || 'pending'} />
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-canvas p-3 text-xs dark:border-slate-700 dark:bg-[#101A16]">
+                <p className="text-[11px] font-bold text-slate-500">
+                  {t('verificationCard.similarityScoreLabel')}
+                </p>
+                <p className="mt-1 text-lg font-extrabold text-indigo-700 dark:text-indigo-300">
+                  {reviewSelfPickup.verification_result?.similarity_score !== undefined
+                    ? `${Math.round(Number(reviewSelfPickup.verification_result.similarity_score))}%`
+                    : '—'}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200/80 bg-canvas p-3 dark:border-slate-700 dark:bg-[#101A16]">
+                <p className="mb-2 text-xs font-bold text-charcoal">
+                  {t('admin.listingReferencePhotoTitle')}
+                </p>
+                {reviewSelfPickup.listing?.image_url ? (
+                  <img
+                    src={reviewSelfPickup.listing.image_url}
+                    alt={t('admin.listingReferencePhotoTitle')}
+                    className="h-52 w-full rounded-xl object-cover"
+                  />
+                ) : (
+                  <div className="flex h-52 items-center justify-center rounded-xl bg-slate-100 text-xs text-slate-400 dark:bg-slate-800">
+                    {t('admin.noListingReferencePhoto')}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/80 bg-canvas p-3 dark:border-slate-700 dark:bg-[#101A16]">
+                <div className="mb-2 flex items-center justify-between text-xs">
+                  <span className="font-bold text-charcoal">
+                    {t('admin.ngoCollectionPhotoTitle')}
+                  </span>
+                  {reviewSelfPickup.verified_at && (
+                    <span className="text-[11px] text-slate-500">
+                      {formatDateTime(reviewSelfPickup.verified_at)}
+                    </span>
+                  )}
+                </div>
+                {loadingSelfPickupPhoto ? (
+                  <div className="h-52 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
+                ) : selfPickupPhotoUrl ? (
+                  <img
+                    src={selfPickupPhotoUrl}
+                    alt={t('admin.ngoCollectionPhotoTitle')}
+                    className="h-52 w-full rounded-xl object-cover"
+                  />
+                ) : (
+                  <div className="flex h-52 items-center justify-center rounded-xl bg-slate-100 text-xs text-slate-400 dark:bg-slate-800">
+                    {t('verificationCard.notSubmittedYet')}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {reviewSelfPickup.ngo_pickup_image_url && (
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <label className="mb-1.5 block text-xs font-semibold text-charcoal">
+                  {t('admin.reviewNotesLabel')}
+                </label>
+                <textarea
+                  rows={2}
+                  value={selfPickupReviewNotes}
+                  onChange={(e) => setSelfPickupReviewNotes(e.target.value)}
+                  placeholder={t('admin.reviewNotesPlaceholder')}
+                  className="input-field text-xs"
+                />
+                <div className="mt-4 flex flex-wrap justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setReviewSelfPickup(null)}
+                    disabled={selfPickupReviewBusy}
+                    className="btn-secondary text-xs"
+                  >
+                    {t('common.close')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selfPickupReviewBusy}
+                    onClick={() => handleAdminSelfPickupDecision('rejected')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-50"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    {t('admin.rejectVerification')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selfPickupReviewBusy}
+                    onClick={() => handleAdminSelfPickupDecision('manually_approved')}
                     className="btn-primary text-xs"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
