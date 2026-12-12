@@ -86,6 +86,7 @@ Project_FoodBridge/
 │       ├── 20261211_dual_role_capabilities.sql # Additive dual-role user_capabilities migration + RLS + schema reload
 │       ├── 20261211_fix_verification_and_food_listings_permissions.sql # Table GRANTs, rejection_reason, admin_verify_user RPC, safe partner RPCs & tightened RLS
 │       └── 20261212_platform_settings_co2_factor.sql # Additive platform_settings table (co2_factor_per_meal = 1.15), RLS & updated get_platform_stats() RPC
+│       └── 20261212_food_preparation_type.sql # Nullable legacy-safe Raw/Cooked classification + insert/update trigger
 └── src/
     ├── App.jsx                     # ThemeProvider, AuthProvider, BrowserRouter, route definitions
     ├── main.jsx                    # React 18 root mount
@@ -164,7 +165,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 2. **`public.food_listings`**
    - `id` (`uuid`, PK, `default gen_random_uuid()`)
    - `provider_id` (`uuid not null`, FK → `public.profiles(id) on delete cascade`)
-   - `title`, `description`, `category` (CHECK: `'Cooked Meals'`, `'Bakery & Bread'`, `'Produce & Groceries'`, `'Packaged / Dry'`), `dietary_tags` (`text[]`)
+   - `title`, `description`, `food_preparation_type` (`'raw' | 'cooked'`, nullable only for pre-migration legacy rows), `category` (CHECK: `'Cooked Meals'`, `'Bakery & Bread'`, `'Produce & Groceries'`, `'Packaged / Dry'`), `dietary_tags` (`text[]`)
    - `quantity_value` (`numeric(10,2) > 0`), `quantity_unit` (`text default 'meals'`), `servings_estimate` (`integer > 0`)
    - `prepared_at`, `expires_at` (`timestamptz`), `pickup_address` (`text not null`), `latitude` (`double precision not null`), `longitude` (`double precision not null`), `pickup_instructions`, `image_url`
    - `status` (`public.listing_status not null default 'available'`), `created_at`, `updated_at`
@@ -238,11 +239,11 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 | Feature | Status | Important Files | Details |
 |---|---|---|---|
 | Landing & Impact Overview | Complete (Code) | `src/pages/LandingPage.jsx` | Hero, live map preview, platform KPIs, 1-click Demo Mode role access, 4-step workflow. |
-| Surplus Discovery & Filtering | Complete (Code) | `src/pages/ExplorePage.jsx`, `src/components/map/FoodBridgeMap.jsx` | Split/list/map views, category/veg/urgency/radius filters, GPS & area search distance sorting. |
+| Surplus Discovery & Filtering | Implemented (Code; migration pending on Live DB) | `src/pages/ExplorePage.jsx`, `src/pages/NgoDashboard.jsx`, `src/components/map/FoodBridgeMap.jsx` | Split/list/map views, category/food-preparation/veg/urgency/radius filters, GPS & area search distance sorting. Raw and cooked views are mutually exclusive; unclassified legacy rows have their own view. |
 | Auth, Signup & hCaptcha | Complete (Code) | `src/pages/AuthPage.jsx`, `src/context/AuthContext.jsx`, `src/services/dataService.js` | Email/password auth, role onboarding, map pin picker, hCaptcha in Live Mode, 1-click Demo personas. |
 | Dark / Light Theme Toggle | Complete (Code) | `src/context/ThemeContext.jsx`, `src/components/layout/Navbar.jsx`, `src/index.css` | Top-left navbar toggle button persisting `'light'`/`'dark'` in `localStorage` (`foodbridge_theme`). |
 | Bilingual EN ↔ हिंदी Switching | Complete (Code) | `src/i18n/translations.js`, `src/context/LanguageContext.jsx`, `src/components/layout/Navbar.jsx`, `index.html`, `tailwind.config.js` | Top-left `EN | हिंदी` toggle with `localStorage` persistence (`foodbridge_language`), Noto Sans Devanagari typography, and centralized `t(key, vars)` across all pages/components. |
-| Provider Surplus Management | Complete (Code + SQL) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js`, `src/components/common/FoodImage.jsx`, `src/components/common/VerificationBanner.jsx` | Create, edit (`updateListing`), expire, delete listings; optional photo upload with preview/remove (`image_url: null` when omitted); verification status badge, rejection reason display, and unverified publish lock. |
+| Provider Surplus Management | Implemented (Code + Migration; apply to Live DB) | `src/pages/ProviderDashboard.jsx`, `src/services/dataService.js`, `src/components/common/FoodImage.jsx`, `src/components/common/VerificationBanner.jsx`, `supabase/migrations/20261212_food_preparation_type.sql` | Create/edit listings with required Raw/Cooked Food classification, plus expire/delete and optional photo upload. Existing rows are left unclassified until a provider explicitly selects a type. |
 | NGO Request & Tracking Flow | Complete (Code) | `src/pages/NgoDashboard.jsx`, `src/components/ngo/RequestFoodModal.jsx` | Submit portion/delivery requests, track route map, confirm self-pickup receipt. |
 | Riding Savior Logistics | Complete (Code) | `src/pages/VolunteerDashboard.jsx`, `src/services/dataService.js` | Claim open missions, view Pickup → Dropoff route, external Google Maps nav links, mark picked up & delivered. |
 | Admin Verification & Oversight | Complete (Code + SQL) | `src/pages/AdminDashboard.jsx`, `src/config/impact.js`, `src/services/dataService.js`, `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` | Filter by status & role, inspect full profile details modal, approve or reject with mandatory reason via `admin_verify_user` RPC, category serving bars, live activity feed, expire listings, and bilingual CO₂ Calculation Methodology disclosure. |
@@ -302,6 +303,12 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - Updated `src/services/dataService.js` (`getCo2FactorPerMeal()` + `getPlatformStats()`) so Live Mode (both RPC and JS fallback) reads from `public.platform_settings`, while Demo Mode and DB-failure fallbacks safely use `CO2_FACTOR_PER_MEAL` (`1.15`) from `src/config/impact.js`.
    - Added a bilingual (EN/HI) **CO₂ Calculation Methodology** disclosure to `src/pages/AdminDashboard.jsx` (bound dynamically to `stats?.co2FactorPerMeal ?? CO2_FACTOR_PER_MEAL`) and added corresponding translation keys under `admin` in `src/i18n/translations.js`.
    - Preserved existing KPI calculations (`Math.round(totalMealsRescued * factor)`), Demo Mode `1,240`-meal baseline, and Live Mode database-only completed servings behavior.
+9. **2026-12-12 — Mandatory Raw/Cooked Food Classification**
+   - Added a required, no-default Raw/Cooked radio selection to the provider listing form and service validation; existing listings opened for edit require an explicit selection before saving.
+   - Added mutually exclusive Raw Food, Cooked Food, and Unclassified legacy filters to Explore and the NGO discovery view, with matching EN/HI labels and classification badges.
+   - Added nullable `food_preparation_type` plus a constraint, index, and trigger to `supabase/schema.sql`; added the additive migration `supabase/migrations/20261212_food_preparation_type.sql`. Existing records remain `NULL` rather than being guessed into a category; new inserts must provide an allowed value and typed records cannot be reset to NULL.
+   - Annotated only known demo seed examples and retained the ambiguous packaged dry sample as unclassified.
+    - `npm.cmd run build` completed successfully (with the existing large-chunk advisory). Changes were pushed to branch `KaranTesting-` in commit `0b02ae3`; the local Demo Mode dev server is available at `http://127.0.0.1:5173/`.
 
 ---
 
@@ -318,6 +325,8 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
    - End-to-end Supabase signup, RLS behavior, `food-images` uploads, and Vercel production deployment have not been executed or verified in this workspace.
 5. **Known Concurrency Limitation:**
    - Listing requests and approvals do not yet enforce atomic remaining-servings decrement for partial multi-NGO requests.
+6. **Legacy Listing Classification:**
+   - Rows predating `food_preparation_type` remain unclassified. They appear in the All and dedicated Unclassified views, and are excluded from both Raw and Cooked filters until a provider explicitly classifies them. Apply `supabase/migrations/20261212_food_preparation_type.sql` to a live database before publishing new listings.
 
 ---
 
@@ -329,6 +338,7 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 
 ### Pending Implementation (P1)
 - Provision a Supabase project, apply `supabase/schema.sql`, configure `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_HCAPTCHA_SITE_KEY`), and test every role workflow end-to-end.
+- Apply `supabase/migrations/20261212_food_preparation_type.sql` to existing live databases; review legacy unclassified listings with providers before assigning types.
 - Verify `food-images` Storage upload/retrieval and Admin promotion via `supabase/seed.sql`.
 
 ### Improvements & Future Features (P2–P4)
@@ -369,3 +379,9 @@ Defined in `supabase/schema.sql` (and `supabase/seed.sql` for manual SQL notes).
 - **Current Git State:** Branch `KapsTesting` (local modifications for CO₂ methodology disclosure and `platform_settings` single-source configuration).
 - **Last Validation Performed:** Controlled runtime verification (`esbuild` + Node assertions) of default (`1.15`) and updated (`2.0` / `1.4`) factor propagation across Live RPC, Live JS fallback, DB-failure fallback, Demo Mode, and `AdminDashboard` EN/HI SSR rendering; `npm run build` did not complete in this environment.
 - **Exact Next Recommended Development Task:** Execute `supabase/migrations/20261211_fix_verification_and_food_listings_permissions.sql` and `supabase/migrations/20261212_platform_settings_co2_factor.sql` in Supabase SQL Editor, run `npm run build` locally, and verify the Admin Dashboard disclosure in light/dark themes and desktop/mobile viewports.
+- **Last Verified Working State:** Raw/Cooked classification production build completed successfully; Demo Mode app started locally. A manual provider-to-NGO workflow walkthrough has not yet been performed.
+- **Most Recent Completed Task:** Implemented mandatory Raw/Cooked listing classification, safe unclassified handling for old rows, the Supabase migration, bilingual UI labels and NGO discovery filters; pushed to `KaranTesting-` as commit `0b02ae3`.
+- **Current Known Issues:** Apply `supabase/migrations/20261212_food_preparation_type.sql` to existing live databases before publishing classified listings; older listings remain unclassified pending provider review. Live Supabase also requires the prior `20261211_fix_verification_and_food_listings_permissions.sql` migration; `VITE_HCAPTCHA_SITE_KEY` is required in Live Mode; automated Jest/Vitest runner and ESLint are not configured.
+- **Current Git State:** Branch `KaranTesting-`, tracking `origin/KaranTesting-`, at commit `0b02ae3` (classification change pushed).
+- **Last Validation Performed:** `npm.cmd run build` passed; `git diff --cached --check` passed. The Vite dev server started at `http://127.0.0.1:5173/`; no browser walkthrough was performed.
+- **Exact Next Recommended Development Task:** Apply the classification migration to the live database after review, then walk through provider creation/edit and NGO Raw/Cooked/Unclassified filtering in Demo and Live modes.

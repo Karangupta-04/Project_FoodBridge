@@ -41,6 +41,7 @@ export function ExplorePage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
+  const [preparationType, setPreparationType] = useState('all');
   const [vegOnly, setVegOnly] = useState(false);
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [radiusKm, setRadiusKm] = useState('all'); // 'all' | '2' | '5' | '10'
@@ -90,6 +91,11 @@ export function ExplorePage() {
       .filter((item) => {
         const urgency = getUrgencyMeta(item.expires_at);
         if (urgency.level === 'expired') return false;
+        if (preparationType === 'unclassified' && item.food_preparation_type) return false;
+        if (
+          ['raw', 'cooked'].includes(preparationType) &&
+          item.food_preparation_type !== preparationType
+        ) return false;
         if (category !== 'All' && item.category !== category) return false;
         if (vegOnly && !item.dietary_tags?.includes('Vegetarian')) return false;
         if (urgentOnly && !['critical', 'urgent'].includes(urgency.level)) return false;
@@ -129,7 +135,7 @@ export function ExplorePage() {
       }
       return new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime();
     });
-  }, [listings, category, vegOnly, urgentOnly, search, radiusKm, sortBy, referenceLocation]);
+  }, [listings, category, preparationType, vegOnly, urgentOnly, search, radiusKm, sortBy, referenceLocation]);
 
   const handleRequestClick = (item) => {
     if (!profile) {
@@ -270,7 +276,7 @@ export function ExplorePage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 md:col-span-3">
+          <div className="flex items-center gap-2 md:col-span-4">
             <SlidersHorizontal className="h-4 w-4 shrink-0 text-slate-400" />
             <select
               value={category}
@@ -286,7 +292,21 @@ export function ExplorePage() {
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 md:col-span-5 md:justify-end">
+          <div className="flex items-center gap-2 md:col-span-4">
+            <select
+              value={preparationType}
+              onChange={(e) => setPreparationType(e.target.value)}
+              aria-label={t('foodPreparationTypes.filterLabel')}
+              className="input-field"
+            >
+              <option value="all">{t('foodPreparationTypes.all')}</option>
+              <option value="cooked">{t('foodPreparationTypes.cooked')}</option>
+              <option value="raw">{t('foodPreparationTypes.raw')}</option>
+              <option value="unclassified">{t('foodPreparationTypes.unclassified')}</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 md:col-span-12">
             {referenceLocation && (
               <>
                 <select
@@ -359,6 +379,7 @@ export function ExplorePage() {
                       onClick={() => {
                         setSearch('');
                         setCategory('All');
+                        setPreparationType('all');
                         setVegOnly(false);
                         setUrgentOnly(false);
                         setRadiusKm('all');
@@ -412,6 +433,11 @@ export function ExplorePage() {
                             </span>
                             <StatusBadge status={item.status} />
                           </div>
+                          <span className="mt-1 inline-flex w-fit rounded-full bg-forest-50 px-2 py-0.5 text-[11px] font-semibold text-forest-700">
+                            {item.food_preparation_type
+                              ? t(`foodPreparationTypes.${item.food_preparation_type}`)
+                              : t('foodPreparationTypes.unclassified')}
+                          </span>
 
                           <h3 className="mt-1.5 text-base font-bold text-charcoal">{item.title}</h3>
                           <p className="mt-1 line-clamp-2 text-xs text-slate-500">
@@ -556,6 +582,11 @@ export function ExplorePage() {
                   <span className="text-xs font-bold text-forest-700">
                     {t(`categories.${detailListing.category}`) !== `categories.${detailListing.category}` ? t(`categories.${detailListing.category}`) : detailListing.category}
                   </span>
+                  <span className="rounded-full bg-forest-50 px-2.5 py-0.5 text-[11px] font-bold text-forest-700">
+                    {detailListing.food_preparation_type
+                      ? t(`foodPreparationTypes.${detailListing.food_preparation_type}`)
+                      : t('foodPreparationTypes.unclassified')}
+                  </span>
                   {detailListing._distanceKm !== null && (
                     <span className="rounded-full bg-forest-50 px-2.5 py-0.5 text-[11px] font-bold text-forest-700">
                       {t('common.kmAway', { distance: detailListing._distanceKm })}
@@ -619,9 +650,24 @@ export function ExplorePage() {
               </div>
             </div>
 
-            <p className="mt-4 text-xs leading-relaxed text-slate-600">
-              {detailListing.description}
-            </p>
+            {detailListing.description && (
+              <p className="mt-4 text-xs leading-relaxed text-slate-600">
+                {detailListing.description}
+              </p>
+            )}
+
+            {detailListing.dietary_tags?.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {detailListing.dietary_tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    {t(`dietary.${tag}`) !== `dietary.${tag}` ? t(`dietary.${tag}`) : tag}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {isValidCoordinates(detailListing.latitude, detailListing.longitude) && (
               <div className="mt-4">

@@ -63,6 +63,7 @@ export function ProviderDashboard() {
   const [form, setForm] = useState({
     title: '',
     description: '',
+    food_preparation_type: '',
     category: 'Cooked Meals',
     dietary_tags: ['Vegetarian'],
     quantity_value: 30,
@@ -152,6 +153,7 @@ export function ProviderDashboard() {
     setForm({
       title: '',
       description: '',
+      food_preparation_type: '',
       category: 'Cooked Meals',
       dietary_tags: ['Vegetarian'],
       quantity_value: 30,
@@ -193,6 +195,7 @@ export function ProviderDashboard() {
     setForm({
       title: item.title || '',
       description: item.description || '',
+      food_preparation_type: item.food_preparation_type || '',
       category: item.category || 'Cooked Meals',
       dietary_tags: Array.isArray(item.dietary_tags) ? item.dietary_tags : [],
       quantity_value: item.quantity_value || 10,
@@ -212,6 +215,10 @@ export function ProviderDashboard() {
 
   const handleSaveListing = async (e) => {
     e.preventDefault();
+    if (!form.food_preparation_type) {
+      setFormError(t('provider.foodPreparationRequired'));
+      return;
+    }
     if (!isVerified) {
       setFormError(t('provider.verificationRequiredHint'));
       return;
@@ -227,6 +234,7 @@ export function ProviderDashboard() {
       const payload = {
         title: form.title.trim(),
         description: form.description.trim(),
+        food_preparation_type: form.food_preparation_type,
         category: form.category,
         dietary_tags: form.dietary_tags,
         quantity_value: Number(form.quantity_value),
@@ -400,7 +408,15 @@ export function ProviderDashboard() {
 
       {/* New / Edit Surplus Listing Form */}
       {showForm && (
-        <form onSubmit={handleSaveListing} className="card mt-6 p-6 sm:p-8">
+        <form
+          onSubmit={handleSaveListing}
+          onInvalidCapture={(event) => {
+            if (event.target.name === 'food_preparation_type') {
+              setFormError(t('provider.foodPreparationRequired'));
+            }
+          }}
+          className="card mt-6 p-6 sm:p-8"
+        >
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-lg font-extrabold text-charcoal">
@@ -443,13 +459,49 @@ export function ProviderDashboard() {
                 </label>
                 <textarea
                   rows={3}
-                  required
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   placeholder={t('provider.descriptionPlaceholder')}
                   className="input-field"
                 />
               </div>
+
+              <fieldset>
+                <legend className="mb-1.5 block text-xs font-semibold text-charcoal">
+                  {t('provider.foodPreparationType')} <span className="text-rose-600">*</span>
+                </legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {['cooked', 'raw'].map((type) => (
+                    <label
+                      key={type}
+                      className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm font-semibold transition ${
+                        form.food_preparation_type === type
+                          ? 'border-forest-600 bg-forest-50 text-forest-800 ring-1 ring-forest-600'
+                          : 'border-slate-200 bg-white text-charcoal hover:border-forest-400'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="food_preparation_type"
+                        value={type}
+                        required
+                        checked={form.food_preparation_type === type}
+                        onChange={(event) => {
+                          setForm({ ...form, food_preparation_type: event.target.value });
+                          setFormError('');
+                        }}
+                        className="h-4 w-4 accent-forest-600"
+                      />
+                      {t(`foodPreparationTypes.${type}`)}
+                    </label>
+                  ))}
+                </div>
+                {formError && !form.food_preparation_type && (
+                  <p className="mt-1.5 text-xs font-medium text-rose-700" role="alert">
+                    {t('provider.foodPreparationRequired')}
+                  </p>
+                )}
+              </fieldset>
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
@@ -842,7 +894,12 @@ export function ProviderDashboard() {
                   </div>
                   <div className="flex flex-1 flex-col p-4">
                     <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                      <span>{t(`categories.${item.category}`) !== `categories.${item.category}` ? t(`categories.${item.category}`) : item.category}</span>
+                      <span>
+                        {item.food_preparation_type
+                          ? t(`foodPreparationTypes.${item.food_preparation_type}`)
+                          : t('foodPreparationTypes.unclassified')}
+                        {' · '}{t(`categories.${item.category}`) !== `categories.${item.category}` ? t(`categories.${item.category}`) : item.category}
+                      </span>
                       <span className="inline-flex items-center gap-1 text-amber-700">
                         <Clock className="h-3 w-3" />
                         {urgency.timeLeftText}

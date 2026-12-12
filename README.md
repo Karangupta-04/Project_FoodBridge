@@ -10,8 +10,8 @@ FoodBridge is a hyperlocal food redistribution web application connecting food p
   - Runs out-of-the-box in **Interactive Demo Mode** (persisted in `localStorage`) with realistic sample organizations, surplus batches, requests, and deliveries—plus a 1-click **Switch Demo Role** menu for hackathon demos.
   - Switches automatically to **Supabase Live Mode** (Auth, PostgreSQL, Row Level Security, Storage) as soon as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured.
 - **Role-Based Workflows:**
-  - **Food Providers:** Publish surplus batches with optional uploaded food photos (no default stock image is attached), dietary tags, serving counts, urgency/expiry window, and interactive Leaflet map pins; review and accept/decline NGO requests.
-  - **NGOs / Shelters:** Discover nearby surplus via list or **Leaflet + OpenStreetMap** map view, filter by category/dietary/urgency, submit requests (Riding Savior delivery or self-pickup), and track delivery status.
+  - **Food Providers:** Publish surplus batches with a mandatory **Raw Food** or **Cooked Food** classification, optional uploaded food photos (no default stock image is attached), dietary tags, serving counts, urgency/expiry window, and interactive Leaflet map pins; review and accept/decline NGO requests.
+  - **NGOs / Shelters:** Discover nearby surplus via list or **Leaflet + OpenStreetMap** map view, filter by Raw/Cooked type, category, dietary tags, and urgency, submit requests (Riding Savior delivery or self-pickup), and track delivery status.
   - **Riding Saviors:** Browse approved pickup missions, inspect Provider → NGO route polylines on OpenStreetMap, claim pickups, and advance status (`Claimed` → `Picked Up` → `Delivered`).
   - **Administrators:** Verify or reject registered organizations (`pending` → `verified`), monitor all platform listings, inspect category analytics, and review live activity logs.
 - **Additional UX Features:**
@@ -35,6 +35,8 @@ npm run dev
 Open `http://localhost:5173`. By default (without `.env`), FoodBridge runs in **Demo Mode**.
 
 To connect a live Supabase backend, follow [`SUPABASE_SETUP.md`](./SUPABASE_SETUP.md).
+
+New food batches require an explicit **Raw Food** or **Cooked Food** selection. Existing database records remain unclassified until a provider reviews and classifies them. Apply [`supabase/migrations/20261212_food_preparation_type.sql`](./supabase/migrations/20261212_food_preparation_type.sql) to an existing Supabase project.
 
 ## Project Structure
 
