@@ -602,6 +602,9 @@ export const dataService = {
     if (actorProfile?.verification_status !== 'verified') {
       throw new Error('Only verified accounts can publish surplus food listings.');
     }
+    if (!['raw', 'cooked'].includes(payload.food_preparation_type)) {
+      throw new Error('Choose whether this batch contains Raw Food or Cooked Food before publishing.');
+    }
     if (!isValidCoordinates(payload.latitude, payload.longitude)) {
       throw new Error('Please select a valid pickup location on the map.');
     }
@@ -684,6 +687,13 @@ export const dataService = {
 
     const cleanUpdates = { ...updates };
     delete cleanUpdates.provider_id;
+
+    if (
+      'food_preparation_type' in cleanUpdates &&
+      !['raw', 'cooked'].includes(cleanUpdates.food_preparation_type)
+    ) {
+      throw new Error('Choose whether this batch contains Raw Food or Cooked Food.');
+    }
 
     if ('latitude' in cleanUpdates || 'longitude' in cleanUpdates) {
       if (!isValidCoordinates(cleanUpdates.latitude, cleanUpdates.longitude)) {
