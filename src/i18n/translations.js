@@ -556,6 +556,21 @@ export const translations = {
       colStatus: 'Status',
       colModeration: 'Moderation',
       closeExpire: 'Close / Expire',
+      co2MethodologyTitle: 'CO₂ Calculation Methodology',
+      co2MethodologyFormula:
+        'CO₂ Prevented (kg CO₂e) = Total Meals Rescued × {factor} (kg CO₂e per meal)',
+      co2VarMealsLabel: 'Total Meals Rescued:',
+      co2VarMealsDesc:
+        'Sum of servings_estimate for completed food listings, including the existing Demo Mode baseline where applicable.',
+      co2VarFactorLabel: 'Emission Factor:',
+      co2VarFactorDesc: '{factor} kg CO₂e per rescued serving.',
+      co2VarPreventedLabel: 'CO₂ Prevented:',
+      co2VarPreventedDesc:
+        'Estimated emissions avoided, rounded to the nearest whole kilogram.',
+      co2MethodologyNote:
+        'Estimated CO₂ emissions avoided through food redistribution. Actual environmental impact may vary depending on food type, transportation, storage, and the alternative disposal method.',
+      co2MethodologyTransparency:
+        'The emission factor is a configurable platform estimation assumption and has not been independently validated.',
     },
     map: {
       cleanTile: 'Clean',
@@ -1136,6 +1151,21 @@ export const translations = {
       colStatus: 'स्थिति',
       colModeration: 'निगरानी',
       closeExpire: 'बंद / समाप्त करें',
+      co2MethodologyTitle: 'CO₂ गणना पद्धति',
+      co2MethodologyFormula:
+        'रोका गया CO₂ उत्सर्जन (किग्रा CO₂e) = कुल बचाए गए भोजन × {factor} (किग्रा CO₂e प्रति भोजन)',
+      co2VarMealsLabel: 'कुल बचाए गए भोजन:',
+      co2VarMealsDesc:
+        'पूर्ण हो चुकी खाद्य सूचियों के servings_estimate का योग, जिसमें लागू होने पर मौजूदा डेमो मोड बेसलाइन शामिल है।',
+      co2VarFactorLabel: 'उत्सर्जन गुणांक:',
+      co2VarFactorDesc: '{factor} किग्रा CO₂e प्रति बचाई गई परोसन।',
+      co2VarPreventedLabel: 'रोका गया CO₂ उत्सर्जन:',
+      co2VarPreventedDesc:
+        'अनुमानित बचाया गया उत्सर्जन, निकटतम पूर्ण किलोग्राम तक पूर्णांकित।',
+      co2MethodologyNote:
+        'खाद्य पुनर्वितरण के माध्यम से बचाए गए अनुमानित CO₂ उत्सर्जन। वास्तविक पर्यावरणीय प्रभाव भोजन के प्रकार, परिवहन, भंडारण और वैकल्पिक निपटान विधि के आधार पर भिन्न हो सकता है।',
+      co2MethodologyTransparency:
+        'उत्सर्जन गुणांक एक कॉन्फ़िगर करने योग्य प्लेटफ़ॉर्म अनुमान है और इसका स्वतंत्र रूप से सत्यापन नहीं किया गया है।',
     },
     map: {
       cleanTile: 'साफ़',
