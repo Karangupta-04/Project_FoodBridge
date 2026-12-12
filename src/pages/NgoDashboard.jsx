@@ -21,6 +21,7 @@ import {
   calculateDistanceKm,
   formatRelativeTime,
   getDeliveryStatus,
+  getImageComparisonStatus,
   getUrgencyMeta,
   isValidCoordinates,
 } from '../utils/formatters';
@@ -83,12 +84,26 @@ export function NgoDashboard() {
   const handleSubmitReceivedProof = async (photoBlob) => {
     if (!confirmingDelivery) return;
     setActionError('');
-    await dataService.submitNgoReceivedProof({
-      task: confirmingDelivery,
-      photoFile: photoBlob,
-      ngoProfile: profile,
-    });
-    await loadData();
+    try {
+      await dataService.submitNgoReceivedProof({
+        task: confirmingDelivery,
+        photoFile: photoBlob,
+        ngoProfile: profile,
+      });
+    } finally {
+      await loadData();
+    }
+  };
+
+  const handleRetryComparison = async (deliveryId) => {
+    setActionError('');
+    try {
+      await dataService.triggerImageComparison(deliveryId);
+      await loadData();
+    } catch (err) {
+      setActionError(err?.message || 'Image comparison failed.');
+      await loadData();
+    }
   };
 
   const handleDismissNotification = async (notificationId) => {
@@ -347,7 +362,10 @@ export function NgoDashboard() {
                         {req.delivery &&
                           getDeliveryStatus(req.delivery) === 'Delivered' &&
                           req.delivery.rider_photo_path &&
-                          !req.delivery.ngo_photo_path && (
+                          (!req.delivery.ngo_photo_path ||
+                            ['Not Matched', 'Comparison Failed'].includes(
+                              getImageComparisonStatus(req.delivery)
+                            )) && (
                             <button
                               type="button"
                               onClick={() =>
@@ -359,7 +377,22 @@ export function NgoDashboard() {
                               className="btn-primary text-xs"
                             >
                               <Camera className="h-4 w-4" />
-                              {t('ngo.confirmFoodReceived')}
+                              {t('ngo.verifyFoodReceived')}
+                            </button>
+                          )}
+                        {req.delivery &&
+                          req.delivery.rider_photo_path &&
+                          req.delivery.ngo_photo_path &&
+                          ['Comparison Failed', 'Processing'].includes(
+                            getImageComparisonStatus(req.delivery)
+                          ) && (
+                            <button
+                              type="button"
+                              onClick={() => handleRetryComparison(req.delivery.id)}
+                              className="btn-secondary text-xs"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              {t('ngo.retryComparison')}
                             </button>
                           )}
                         {hasPickupCoords && (
@@ -615,7 +648,7 @@ export function NgoDashboard() {
               })
             : undefined
         }
-        submitLabel={t('ngo.submitReceivedPhoto')}
+        submitLabel={t('ngo.confirmFoodReceived')}
         onClose={() => setConfirmingDelivery(null)}
         onSubmit={handleSubmitReceivedProof}
       />

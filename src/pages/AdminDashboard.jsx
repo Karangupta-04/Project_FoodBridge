@@ -593,6 +593,8 @@ export function AdminDashboard() {
           {[
             { id: 'all', label: t('admin.filterAll') },
             { id: 'Review Required', label: t('statuses.compReviewRequired') },
+            { id: 'Not Matched', label: t('statuses.compNotMatched') },
+            { id: 'Comparison Failed', label: t('statuses.compComparisonFailed') },
             { id: 'Processing', label: t('statuses.compProcessing') },
             { id: 'Pending', label: t('statuses.compPending') },
             { id: 'Matched', label: t('statuses.compMatched') },

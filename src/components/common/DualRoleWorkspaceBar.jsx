@@ -86,23 +86,62 @@ export function DualRoleWorkspaceBar({ activeMode = 'provider' }) {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={activating || isRejected}
-            onClick={handleActivate}
-            className="btn-primary shrink-0 text-xs sm:text-sm"
-          >
-            {isProviderBecomingVolunteer ? (
-              <Truck className="h-4 w-4" />
-            ) : (
-              <UtensilsCrossed className="h-4 w-4" />
-            )}
-            {activating
-              ? t('dualRole.activating')
-              : isProviderBecomingVolunteer
-              ? t('dualRole.becomeVolunteerCta')
-              : t('dualRole.shareSurplusCta')}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-[#101A16]">
+              <button
+                type="button"
+                disabled={activating || isRejected}
+                onClick={() =>
+                  activeMode === 'provider'
+                    ? navigate('/dashboard/provider')
+                    : handleActivate()
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  activeMode === 'provider'
+                    ? 'bg-forest-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
+                }`}
+              >
+                <UtensilsCrossed className="h-3.5 w-3.5" />
+                {t('dualRole.providerMode')}
+              </button>
+              <button
+                type="button"
+                disabled={activating || isRejected}
+                onClick={() =>
+                  activeMode === 'volunteer'
+                    ? navigate('/dashboard/volunteer')
+                    : handleActivate()
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  activeMode === 'volunteer'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-charcoal dark:text-slate-300'
+                }`}
+              >
+                <Truck className="h-3.5 w-3.5" />
+                {t('dualRole.volunteerMode')}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={activating || isRejected}
+              onClick={handleActivate}
+              className="btn-primary shrink-0 text-xs sm:text-sm"
+            >
+              {isProviderBecomingVolunteer ? (
+                <Truck className="h-4 w-4" />
+              ) : (
+                <UtensilsCrossed className="h-4 w-4" />
+              )}
+              {activating
+                ? t('dualRole.activating')
+                : isProviderBecomingVolunteer
+                ? t('dualRole.becomeVolunteerCta')
+                : t('dualRole.shareSurplusCta')}
+            </button>
+          </div>
         </div>
 
         {profile.capabilitySchemaMissing && !error && (

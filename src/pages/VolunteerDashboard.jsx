@@ -135,9 +135,7 @@ export function VolunteerDashboard() {
   };
 
   const openMissions = tasks.filter((t) => t.status === 'awaiting_volunteer');
-  const eligibleOpenMissions = openMissions.filter(
-    (t) => t.provider_id !== profile?.id
-  );
+  const eligibleOpenMissions = openMissions;
   const myActive = tasks.filter(
     (t) =>
       t.volunteer_id === profile?.id && ['claimed', 'picked_up'].includes(t.status)
@@ -368,7 +366,7 @@ export function VolunteerDashboard() {
                             className="btn-primary flex-1 py-2 text-xs"
                           >
                             <Camera className="h-4 w-4" />
-                            {t('volunteer.submitHandoverProof')}
+                            {t('volunteer.verifyDelivery')}
                           </button>
                         )}
                       </div>
@@ -463,22 +461,18 @@ export function VolunteerDashboard() {
 
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] text-slate-400">
-                          {isOwnListing
-                            ? t('volunteer.ownListingHint')
-                            : t('volunteer.createdAgo', { time: formatRelativeTime(task.created_at, t) })}
+                          {t('volunteer.createdAgo', { time: formatRelativeTime(task.created_at, t) })}
                         </span>
                         <button
                           type="button"
-                          disabled={busyId === task.id || isOwnListing}
+                          disabled={busyId === task.id}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleClaim(task.id);
                           }}
                           className="btn-primary py-2 text-xs"
                         >
-                          {isOwnListing
-                            ? t('volunteer.ownListingIneligible')
-                            : t('volunteer.claimMission')}
+                          {t('volunteer.claimMission')}
                         </button>
                       </div>
                     </div>

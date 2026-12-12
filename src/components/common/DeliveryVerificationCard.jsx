@@ -188,6 +188,20 @@ export function DeliveryVerificationCard({
         </p>
       )}
 
+      {comparisonStatus === 'Not Matched' && (
+        <div className="mt-2 flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{t('verificationCard.notMatchedNote')}</span>
+        </div>
+      )}
+
+      {comparisonStatus === 'Comparison Failed' && (
+        <div className="mt-2 flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{t('verificationCard.comparisonFailedNote')}</span>
+        </div>
+      )}
+
       {delivery.admin_review_notes && (
         <div className="mt-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-[#15201B] dark:text-slate-300">
           <span className="font-bold">{t('verificationCard.adminReviewNotesLabel')}: </span>

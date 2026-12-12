@@ -1272,9 +1272,6 @@ export const dataService = {
       if (fetchErr || !existing) {
         throw new Error('Delivery task not found.');
       }
-      if (existing.provider_id === volunteerProfile.id) {
-        throw new Error('You cannot accept a delivery assignment for your own food listing.');
-      }
       if (existing.volunteer_id || existing.status !== 'awaiting_volunteer') {
         throw new Error('This pickup has already been claimed by another volunteer.');
       }
@@ -1289,7 +1286,6 @@ export const dataService = {
         })
         .eq('id', taskId)
         .is('volunteer_id', null)
-        .neq('provider_id', volunteerProfile.id)
         .select()
         .single();
       if (error) throw error;
@@ -1306,9 +1302,6 @@ export const dataService = {
     const db = loadDemoDb();
     const idx = db.deliveries.findIndex((d) => d.id === taskId);
     if (idx === -1) throw new Error('Delivery task not found.');
-    if (db.deliveries[idx].provider_id === volunteerProfile.id) {
-      throw new Error('You cannot accept a delivery assignment for your own food listing.');
-    }
     if (db.deliveries[idx].volunteer_id) {
       throw new Error('This pickup has already been claimed by another Riding Savior.');
     }
@@ -1335,9 +1328,6 @@ export const dataService = {
   async advanceDelivery(task, nextStatus, volunteerProfile, deliveryNotes = '') {
     if (!hasCapability(volunteerProfile, 'volunteer')) {
       throw new Error('Activate Riding Savior mode to update delivery assignments.');
-    }
-    if (task.provider_id === volunteerProfile.id) {
-      throw new Error('You cannot deliver your own food listing.');
     }
     if (task.volunteer_id && task.volunteer_id !== volunteerProfile.id) {
       throw new Error('Only the assigned Riding Savior can update this delivery.');
@@ -1454,9 +1444,6 @@ export const dataService = {
   async submitRiderHandoverProof({ task, photoFile, deliveryNotes = '', volunteerProfile }) {
     if (!hasCapability(volunteerProfile, 'volunteer')) {
       throw new Error('Activate Riding Savior mode to submit handover proof.');
-    }
-    if (task.provider_id === volunteerProfile.id) {
-      throw new Error('You cannot deliver your own food listing.');
     }
     if (task.volunteer_id !== volunteerProfile.id) {
       throw new Error('Only the assigned Riding Savior can submit handover proof.');
@@ -1576,13 +1563,17 @@ export const dataService = {
           body: { delivery_id: task.id },
         }
       );
-      if (fnErr) {
+      if (fnErr || fnData?.error) {
+        const reason = fnErr?.message || fnData?.error || 'Backend comparison failed.';
+        await supabase
+          .rpc('mark_delivery_comparison_failed', {
+            p_delivery_id: task.id,
+            p_reason: reason,
+          })
+          .catch(() => {});
         throw new Error(
-          `Photo uploaded and Image Comparison set to Processing, but backend comparison function failed: ${fnErr.message}`
+          `Photo uploaded, but backend image comparison failed (${reason}). You can retry comparison.`
         );
-      }
-      if (fnData?.error) {
-        throw new Error(fnData.error);
       }
       return fnData?.delivery || null;
     }
@@ -1637,8 +1628,16 @@ export const dataService = {
       const { data, error } = await supabase.functions.invoke('compare-delivery-images', {
         body: { delivery_id: deliveryId },
       });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
+      if (error || data?.error) {
+        const reason = error?.message || data?.error || 'Backend comparison failed.';
+        await supabase
+          .rpc('mark_delivery_comparison_failed', {
+            p_delivery_id: deliveryId,
+            p_reason: reason,
+          })
+          .catch(() => {});
+        throw new Error(reason);
+      }
       return data?.delivery || null;
     }
 
@@ -1660,7 +1659,8 @@ export const dataService = {
     }
 
     const threshold = Number(db.verificationSettings?.similarity_threshold ?? 70);
-    const { similarityScore, passed, details } = await compareDeliveryImagesClient(
+    const reviewFloor = Math.max(25, threshold - 25);
+    const { similarityScore, details } = await compareDeliveryImagesClient(
       del.rider_photo_path,
       del.ngo_photo_path,
       threshold
@@ -1672,7 +1672,13 @@ export const dataService = {
     if (freshIdx === -1) throw new Error('Delivery task not found.');
 
     const target = freshDb.deliveries[freshIdx];
-    const nextCompStatus = passed ? 'Matched' : 'Review Required';
+    let nextCompStatus = 'Not Matched';
+    if (similarityScore >= threshold) {
+      nextCompStatus = 'Matched';
+    } else if (similarityScore >= reviewFloor) {
+      nextCompStatus = 'Review Required';
+    }
+    const passed = nextCompStatus === 'Matched';
     const nextDelStatus = passed ? 'Verified' : 'Delivered';
     const nextEnumStatus = passed ? 'verified' : 'delivered';
     const deliveryCode = formatDeliveryCode(target);
@@ -1684,7 +1690,11 @@ export const dataService = {
       delivery_status: nextDelStatus,
       status: nextEnumStatus,
       similarity_score: similarityScore,
-      comparison_details: details,
+      comparison_details: {
+        ...details,
+        review_floor_used: reviewFloor,
+        outcome: nextCompStatus,
+      },
       comparison_completed_at: now,
     };
 
@@ -1692,16 +1702,25 @@ export const dataService = {
       id: uid('ve'),
       delivery_id: deliveryId,
       actor_id: null,
-      event_type: passed ? 'comparison_matched' : 'comparison_review_required',
+      event_type:
+        nextCompStatus === 'Matched'
+          ? 'comparison_matched'
+          : nextCompStatus === 'Not Matched'
+          ? 'comparison_not_matched'
+          : 'comparison_review_required',
       delivery_status_after: nextDelStatus,
       image_comparison_status_after: nextCompStatus,
       similarity_score: similarityScore,
       notes: null,
-      metadata: details,
+      metadata: {
+        ...details,
+        review_floor_used: reviewFloor,
+        outcome: nextCompStatus,
+      },
       created_at: now,
     });
 
-    if (passed) {
+    if (nextCompStatus === 'Matched') {
       const msg = `Delivery ${deliveryCode} (${listing?.title || 'Food Batch'}) passed photo verification (${Math.round(
         similarityScore
       )}% match).`;
@@ -1719,6 +1738,19 @@ export const dataService = {
             created_at: now,
           });
         });
+    } else if (nextCompStatus === 'Not Matched') {
+      freshDb.notifications.unshift({
+        id: uid('notif'),
+        recipient_id: target.ngo_id,
+        delivery_id: deliveryId,
+        type: 'verification_not_matched',
+        title: 'Verification Failed: Photos Did Not Match',
+        message: `Delivery ${deliveryCode} (${
+          listing?.title || 'Food Batch'
+        }) scored ${Math.round(similarityScore)}% similarity and did not match. Please capture a clearer received-food photo to retry.`,
+        is_read: false,
+        created_at: now,
+      });
     } else {
       freshDb.profiles
         .filter((p) => p.role === 'admin')
@@ -1741,7 +1773,12 @@ export const dataService = {
     freshDb.logs.unshift({
       id: uid('log'),
       actor_id: null,
-      action: passed ? 'delivery_image_matched' : 'delivery_image_review_required',
+      action:
+        nextCompStatus === 'Matched'
+          ? 'delivery_image_matched'
+          : nextCompStatus === 'Not Matched'
+          ? 'delivery_image_not_matched'
+          : 'delivery_image_review_required',
       entity_type: 'delivery_task',
       entity_id: deliveryId,
       summary: `Comparison for ${deliveryCode} scored ${similarityScore}%. Image Comparison: ${nextCompStatus} | Delivery Status: ${nextDelStatus}.`,

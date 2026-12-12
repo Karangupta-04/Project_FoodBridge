@@ -41,7 +41,9 @@ const STATUS_STYLES = {
   comp_Pending: 'bg-slate-100 text-slate-700 border-slate-200',
   Processing: 'bg-indigo-50 text-indigo-800 border-indigo-200',
   Matched: 'bg-forest-50 text-forest-700 border-forest-200',
+  'Not Matched': 'bg-rose-50 text-rose-700 border-rose-200',
   'Review Required': 'bg-amber-100 text-amber-900 border-amber-300',
+  'Comparison Failed': 'bg-amber-50 text-amber-800 border-amber-200',
   'Manually Approved': 'bg-emerald-50 text-emerald-800 border-emerald-200',
   Rejected: 'bg-rose-50 text-rose-700 border-rose-200',
 };
@@ -50,7 +52,9 @@ const COMPARISON_TRANSLATION_KEY = {
   Pending: 'compPending',
   Processing: 'compProcessing',
   Matched: 'compMatched',
+  'Not Matched': 'compNotMatched',
   'Review Required': 'compReviewRequired',
+  'Comparison Failed': 'compComparisonFailed',
   'Manually Approved': 'compManuallyApproved',
   Rejected: 'compRejected',
 };
@@ -100,9 +104,9 @@ export function StatusBadge({ status, customLabel, domain = 'default' }) {
     Icon = ShieldCheck;
   } else if (['in_transit', 'picked_up', 'Picked Up', 'claimed'].includes(status)) {
     Icon = Truck;
-  } else if (['rejected', 'Rejected', 'cancelled', 'Cancelled'].includes(status)) {
+  } else if (['rejected', 'Rejected', 'Not Matched', 'cancelled', 'Cancelled'].includes(status)) {
     Icon = XCircle;
-  } else if (['pending', 'Pending', 'requested', 'awaiting_volunteer'].includes(status)) {
+  } else if (['pending', 'Pending', 'requested', 'awaiting_volunteer', 'Comparison Failed'].includes(status)) {
     Icon = AlertTriangle;
   }
 
