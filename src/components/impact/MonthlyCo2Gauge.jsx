@@ -68,35 +68,34 @@ export function MonthlyCo2Gauge({
     : `stroke-dasharray ${DURATION_MS}ms ${EASE}`;
 
   return (
-    <div ref={rootRef} className="flex flex-col items-center">
+    <div
+      ref={rootRef}
+      className="flex h-full flex-col items-center justify-center rounded-2xl border border-[#1E2B26] bg-[#080A09] px-4 py-3.5 shadow-[0_14px_32px_rgba(8,10,9,0.28)]"
+    >
+      <p className="mb-1 text-[11px] font-semibold tracking-wide text-[#E8E3D5]/80">
+        {t('landing.co2Prevented')}
+      </p>
       <svg
-        viewBox="0 0 200 118"
-        className="h-[96px] w-[176px] sm:h-[110px] sm:w-[200px]"
+        viewBox="0 0 200 112"
+        className="h-[92px] w-[172px] sm:h-[104px] sm:w-[192px]"
         role="img"
         aria-label={t('auth.monthlyCo2GaugeAria', {
           value: loading ? '—' : targetKg.toLocaleString(),
           pct: loading ? '—' : `${Math.round(targetPct)}%`,
         })}
       >
-        <defs>
-          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#7BC3A4" />
-            <stop offset="55%" stopColor="#24855F" />
-            <stop offset="100%" stopColor="#EAB308" />
-          </linearGradient>
-        </defs>
         <path
-          d="M 22 102 A 78 78 0 0 1 178 102"
+          d="M 22 98 A 78 78 0 0 1 178 98"
           fill="none"
-          stroke="#D4ECE1"
+          stroke="#26332D"
           strokeWidth="14"
           strokeLinecap="round"
           pathLength="100"
         />
         <path
-          d="M 22 102 A 78 78 0 0 1 178 102"
+          d="M 22 98 A 78 78 0 0 1 178 98"
           fill="none"
-          stroke={`url(#${gradientId})`}
+          stroke="#F0EBDD"
           strokeWidth="14"
           strokeLinecap="round"
           pathLength="100"
@@ -105,24 +104,24 @@ export function MonthlyCo2Gauge({
         />
         <text
           x="100"
-          y="76"
+          y="74"
           textAnchor="middle"
-          className="fill-charcoal dark:fill-slate-100"
+          fill="#FFFFFF"
           style={{ fontSize: '26px', fontWeight: 800 }}
         >
           {displayKg}
         </text>
         <text
           x="100"
-          y="96"
+          y="94"
           textAnchor="middle"
-          className="fill-forest-600 dark:fill-forest-300"
+          fill="#E8E3D5"
           style={{ fontSize: '11px', fontWeight: 700 }}
         >
           {loading ? '' : `${t('units.kg')} · ${displayPct}`}
         </text>
       </svg>
-      <p className="mt-1 max-w-[13rem] text-center text-[11px] leading-snug text-slate-500 sm:text-xs">
+      <p className="mt-1 max-w-[13rem] text-center text-[11px] leading-snug text-[#E8E3D5]/80">
         {goalLabel}
       </p>
     </div>

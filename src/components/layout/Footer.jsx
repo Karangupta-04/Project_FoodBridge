@@ -12,12 +12,12 @@ export function Footer() {
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
         <div>
           <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-forest-600 text-white">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-forest text-white">
               <Sprout className="h-4 w-4" />
             </div>
-            <span className="text-base font-extrabold text-charcoal">
+            <span className="text-base font-extrabold text-brand-forest dark:text-slate-100">
               {t('common.appNameFirst')}
-              <span className="text-forest-600">{t('common.appNameSecond')}</span>
+              <span className="text-brand-mint">{t('common.appNameSecond')}</span>
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500">{t('common.tagline')}</p>

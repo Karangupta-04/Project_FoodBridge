@@ -71,50 +71,67 @@ export function Co2AvoidedTrend({ trend = [], loading = false, hasData = false, 
     : `opacity 280ms ${EASE} ${Math.round(DURATION_MS * 0.72)}ms`;
 
   return (
-    <div ref={rootRef}>
-      <h3 className="text-sm font-extrabold text-charcoal sm:text-base">{t('auth.co2AvoidedHeading')}</h3>
-      <p className="mt-0.5 text-[11px] text-slate-500">{t('auth.co2TrendHint')}</p>
+    <div
+      ref={rootRef}
+      className="flex h-full flex-col justify-between rounded-2xl border border-[#E8E3D5] bg-[#F0EBDD] px-4 py-3.5 shadow-[0_10px_28px_rgba(8,10,9,0.14)] dark:border-slate-700 dark:bg-[#15201B]"
+    >
+      <div>
+        <h3 className="text-sm font-extrabold text-[#102E25] dark:text-slate-100">
+          {t('auth.co2AvoidedHeading')}
+        </h3>
+        <p className="mt-0.5 text-[11px] text-[#173D30]/75 dark:text-slate-300">
+          {t('auth.co2TrendHint')}
+        </p>
+      </div>
       {loading ? (
-        <p className="mt-3 text-xs text-slate-400">—</p>
+        <p className="mt-3 text-xs text-[#173D30]/60 dark:text-slate-400">—</p>
       ) : showEmpty ? (
-        <p className="mt-3 text-xs text-slate-500">{t('auth.co2TrendEmpty')}</p>
+        <p className="mt-3 text-xs text-[#173D30]/75 dark:text-slate-300">
+          {t('auth.co2TrendEmpty')}
+        </p>
       ) : (
         <svg
           viewBox={`0 0 ${width} ${height + 18}`}
-          className="mt-1.5 h-[92px] w-full min-w-[180px] sm:h-[108px]"
+          className="mt-1 h-[112px] w-full min-w-[180px]"
           role="img"
           aria-label={t('auth.co2AvoidedHeading')}
         >
           <path
             d={path}
             fill="none"
-            stroke="#43A875"
-            strokeWidth="3"
+            stroke="#080A09"
+            className="dark:stroke-[#7BC3A4]"
+            strokeWidth="2.6"
             strokeLinecap="round"
             strokeLinejoin="round"
             pathLength="1"
             strokeDasharray="1"
             strokeDashoffset={drawn ? 0 : 1}
             style={{ transition: lineTransition }}
-          />
-          {points.map((point, index) => (
-            <circle
-              key={trend[index]?.key || index}
-              cx={point.x}
-              cy={point.y}
-              r="2.6"
-              fill="#176B4D"
-              opacity={drawn ? 1 : 0}
-              style={{ transition: dotTransition }}
             />
-          ))}
+          {points.map((point, index) => {
+            const isLatest = index === points.length - 1;
+            return (
+              <circle
+                key={trend[index]?.key || index}
+                cx={point.x}
+                cy={point.y}
+                r={isLatest ? '3.5' : '2.4'}
+                fill={isLatest ? '#173D30' : '#426D59'}
+                stroke={isLatest ? '#F0EBDD' : 'none'}
+                strokeWidth={isLatest ? '1.2' : '0'}
+                opacity={drawn ? 1 : 0}
+                style={{ transition: dotTransition }}
+              />
+            );
+          })}
           {trend.map((point, index) => (
             <text
               key={`${point.key}-label`}
               x={points[index].x}
               y={height + 14}
               textAnchor="middle"
-              className="fill-slate-400"
+              className="fill-[#173D30]/70 dark:fill-slate-400"
               style={{ fontSize: '9px', fontWeight: 600 }}
             >
               {t(`auth.monthShort.${MONTH_KEYS[point.month]}`)}

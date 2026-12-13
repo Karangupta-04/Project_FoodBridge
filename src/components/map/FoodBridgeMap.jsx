@@ -208,6 +208,8 @@ function buildDirectionsUrl(lat, lng) {
  */
 export function FoodBridgeMap({
   mode = 'browse', // 'browse' | 'picker' | 'route'
+  tileOpacity = 1,
+  transparentSurface = false,
   heightClass = 'h-[420px]',
   listings = [],
   latitude = null,
@@ -805,7 +807,9 @@ export function FoodBridgeMap({
 
       {/* Map Viewport Container */}
       <div
-        className={`relative w-full overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-100 shadow-sm dark:border-slate-700 ${heightClass}`}
+        className={`relative w-full overflow-hidden rounded-2xl border border-slate-200/90 ${
+  transparentSurface ? 'bg-transparent' : 'bg-slate-100'
+} shadow-sm dark:border-slate-700 ${heightClass}`}
       >
         <MapContainer
           center={initialCenter}
@@ -822,6 +826,7 @@ export function FoodBridgeMap({
             attribution={activeProvider.attribution}
             subdomains={activeProvider.subdomains}
             maxZoom={19}
+            opacity={tileOpacity}
             eventHandlers={{
               tileerror: handleTileError,
             }}

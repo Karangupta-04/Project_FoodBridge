@@ -35,6 +35,27 @@
   .input-field {
     @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-charcoal placeholder:text-slate-400 transition-colors focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/15 dark:border-slate-700 dark:bg-[#101A16] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-forest-400;
   }
+
+  .fb-fade-up {
+    animation: fbFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes fbFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-fade-up {
+    animation: none !important;
+  }
 }
 
 /* Global dark mode surface & typography harmony */
