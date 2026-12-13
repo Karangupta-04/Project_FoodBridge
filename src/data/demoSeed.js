@@ -410,6 +410,47 @@ export const DEMO_VERIFICATION_EVENTS = [
 
 export const DEMO_NOTIFICATIONS = [];
 
+export const DEMO_COMMUNITY_REPORTS = [
+  {
+    id: 'demo-cr-1',
+    report_code: 'CH-001',
+    reporter_id: 'demo-volunteer-1',
+    photo_path: 'https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=640&q=80',
+    description: 'Group of daily-wage workers waiting near Indiranagar Metro pillar 142 requiring hot dinner and drinking water.',
+    people_count: 14,
+    assistance_types: ['Food', 'Water'],
+    latitude: 12.9786,
+    longitude: 77.6382,
+    address: 'CMH Road, Indiranagar, Bengaluru',
+    status: 'active',
+    assigned_ngo_id: null,
+    assigned_volunteer_id: null,
+    reported_at: hoursAgo(0.6),
+    created_at: hoursAgo(0.6),
+    updated_at: hoursAgo(0.6),
+  },
+  {
+    id: 'demo-cr-2',
+    report_code: 'CH-002',
+    reporter_id: 'demo-volunteer-1',
+    photo_path: 'https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?auto=format&fit=crop&w=640&q=80',
+    description: 'Elderly family and children sheltered near Domlur Bus Stop needing meals and dry essentials.',
+    people_count: 8,
+    assistance_types: ['Food', 'Essentials', 'Clothes'],
+    latitude: 12.9614,
+    longitude: 77.6389,
+    address: 'Domlur Layout, Bengaluru',
+    status: 'active',
+    assigned_ngo_id: null,
+    assigned_volunteer_id: null,
+    reported_at: hoursAgo(1.4),
+    created_at: hoursAgo(1.4),
+    updated_at: hoursAgo(1.4),
+  },
+];
+
+export const DEMO_COMMUNITY_ALLOCATIONS = [];
+
 export const DEMO_LOGS = [
   {
     id: 'demo-log-1',

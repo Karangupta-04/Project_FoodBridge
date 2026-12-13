@@ -624,7 +624,9 @@ security definer
 set search_path = public
 as $$
 begin
-  if public.is_admin() then
+  if auth.role() = 'service_role'
+     or current_user in ('postgres', 'supabase_admin')
+     or public.is_admin() then
     return new;
   end if;
 
@@ -1075,20 +1077,43 @@ drop policy if exists "Public can view available or active listings" on public.f
 create policy "Public can view available or active listings"
   on public.food_listings for select
   using (
-    status in ('available', 'requested', 'completed')
-    or provider_id = auth.uid()
-    or public.is_admin()
-    or exists (
-      select 1 from public.food_requests r
-      where r.listing_id = id and r.ngo_id = auth.uid()
-    )
-    or exists (
-      select 1 from public.delivery_tasks d
-      where d.listing_id = id
-        and (
-          d.volunteer_id = auth.uid()
-          or (d.status = 'awaiting_volunteer' and public.has_capability('volunteer'))
+    (
+      coalesce(distribution_type, 'open_to_all') = 'open_to_all'
+      and (
+        status in ('available', 'requested', 'completed')
+        or provider_id = auth.uid()
+        or public.is_admin()
+        or exists (
+          select 1 from public.food_requests r
+          where r.listing_id = id and r.ngo_id = auth.uid()
         )
+        or exists (
+          select 1 from public.delivery_tasks d
+          where d.listing_id = id
+            and (
+              d.volunteer_id = auth.uid()
+              or (d.status = 'awaiting_volunteer' and public.has_capability('volunteer'))
+            )
+        )
+      )
+    )
+    or (
+      distribution_type = 'community_care'
+      and auth.uid() is not null
+      and (
+        provider_id = auth.uid()
+        or public.is_admin()
+        or (public.current_user_role() = 'ngo' and public.is_verified_user())
+        or (public.has_capability('volunteer') and public.current_user_verification_status() <> 'rejected')
+        or exists (
+          select 1 from public.food_requests r
+          where r.listing_id = id and r.ngo_id = auth.uid()
+        )
+        or exists (
+          select 1 from public.delivery_tasks d
+          where d.listing_id = id and d.volunteer_id = auth.uid()
+        )
+      )
     )
   );
 
@@ -2824,6 +2849,67 @@ begin
     end if;
   end if;
 end $$;
+
+-- =============================================================================
+-- COMMUNITY HELP REPORTS & COMMUNITY CARE ALLOCATIONS
+-- =============================================================================
+create sequence if not exists public.community_report_code_seq start with 1 increment by 1;
+
+create table if not exists public.community_reports (
+  id uuid primary key default gen_random_uuid(),
+  report_code text unique,
+  reporter_id uuid not null references public.profiles(id) on delete cascade,
+  photo_path text not null,
+  description text,
+  people_count integer check (people_count is null or people_count > 0),
+  assistance_types text[] not null default '{}',
+  latitude double precision not null,
+  longitude double precision not null,
+  address text not null,
+  status text not null default 'active',
+  assigned_ngo_id uuid references public.profiles(id) on delete set null,
+  assigned_volunteer_id uuid references public.profiles(id) on delete set null,
+  reported_at timestamptz not null default now(),
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint chk_community_reports_assistance_types check (
+    cardinality(assistance_types) > 0
+    and assistance_types <@ array['Food', 'Water', 'Clothes', 'Essentials', 'General Assistance']::text[]
+  ),
+  constraint chk_community_reports_status check (
+    status in ('active', 'matched', 'in_progress', 'completed', 'cancelled')
+  )
+);
+
+alter table public.food_listings
+  add column if not exists distribution_type text not null default 'open_to_all',
+  add column if not exists allocated_quantity integer not null default 0,
+  add column if not exists available_quantity integer;
+
+create table if not exists public.community_food_allocations (
+  id uuid primary key default gen_random_uuid(),
+  food_listing_id uuid not null references public.food_listings(id) on delete cascade,
+  community_report_id uuid not null references public.community_reports(id) on delete cascade,
+  provider_id uuid not null references public.profiles(id) on delete cascade,
+  ngo_id uuid references public.profiles(id) on delete set null,
+  volunteer_id uuid references public.profiles(id) on delete set null,
+  allocated_quantity integer not null check (allocated_quantity > 0),
+  allocation_status text not null default 'allocated',
+  delivery_mode text not null default 'volunteer',
+  food_request_id uuid references public.food_requests(id) on delete set null,
+  delivery_verification_photo_path text,
+  picked_up_at timestamptz,
+  delivered_at timestamptz,
+  verified_at timestamptz,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_community_food_allocations_listing_report unique (food_listing_id, community_report_id)
+);
+
+alter table public.food_requests
+  add column if not exists community_allocation_id uuid references public.community_food_allocations(id) on delete set null;
 
 -- Refresh PostgREST schema cache
 notify pgrst, 'reload schema';

@@ -5,6 +5,19 @@ export const FOOD_CATEGORIES = [
   'Packaged / Dry',
 ];
 
+export const COMMUNITY_ASSISTANCE_TYPES = [
+  'Food',
+  'Water',
+  'Clothes',
+  'Essentials',
+  'General Assistance',
+];
+
+export const DISTRIBUTION_TYPES = {
+  COMMUNITY_CARE: 'community_care',
+  OPEN_TO_ALL: 'open_to_all',
+};
+
 export const DIETARY_OPTIONS = [
   'Vegetarian',
   'Vegan',

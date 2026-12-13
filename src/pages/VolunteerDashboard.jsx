@@ -24,12 +24,14 @@ import {
   getUrgencyMeta,
 } from '../utils/formatters';
 import { StatCard, EmptyState } from '../components/common/StatCard';
+import { CollapsibleSection } from '../components/common/CollapsibleSection';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { VerificationBanner } from '../components/common/VerificationBanner';
 import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
 import { CameraCaptureModal } from '../components/common/CameraCaptureModal';
 import { DeliveryVerificationCard } from '../components/common/DeliveryVerificationCard';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
+import { CommunityHelpSection } from '../components/community/CommunityHelpSection';
 
 export function VolunteerDashboard() {
   const { profile } = useAuth();
@@ -219,20 +221,28 @@ export function VolunteerDashboard() {
         />
       </div>
 
+      <CommunityHelpSection
+        mode="volunteer"
+        profile={profile}
+        onDataChanged={loadData}
+      />
+
       <div className="mt-8 grid gap-6 lg:grid-cols-12">
         {/* Missions Column */}
-        <div className="space-y-8 lg:col-span-7">
+        <div className="space-y-4 lg:col-span-7">
           {/* Active Runs */}
-          <section>
-            <h2 className="text-lg font-extrabold text-charcoal">
-              {t('volunteer.myActiveHeading', { count: myActive.length })}
-            </h2>
+          <CollapsibleSection
+            title={t('volunteer.myActiveHeading', { count: myActive.length })}
+            icon={Truck}
+            badge={myActive.length}
+            defaultOpen={myActive.length > 0}
+          >
             {myActive.length === 0 ? (
-              <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-500">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 text-xs text-slate-500">
                 {t('volunteer.noActiveRuns')}
               </div>
             ) : (
-              <div className="mt-3 space-y-4">
+              <div className="space-y-4">
                 {myActive.map((task) => {
                   const dist = calculateDistanceKm(
                     task.listing?.latitude || task.provider?.latitude,
@@ -377,13 +387,16 @@ export function VolunteerDashboard() {
                 })}
               </div>
             )}
-          </section>
+          </CollapsibleSection>
 
           {/* Open Missions */}
-          <section id="available-deliveries" className="scroll-mt-24">
-            <h2 className="text-lg font-extrabold text-charcoal">
-              {t('volunteer.availableMissionsHeading', { count: eligibleOpenMissions.length })}
-            </h2>
+          <CollapsibleSection
+            id="available-deliveries"
+            title={t('volunteer.availableMissionsHeading', { count: eligibleOpenMissions.length })}
+            icon={Clock}
+            badge={eligibleOpenMissions.length}
+            defaultOpen={false}
+          >
 
             {loading ? (
               <div className="mt-3 card h-40 animate-pulse bg-slate-100" />
@@ -480,19 +493,22 @@ export function VolunteerDashboard() {
                 })}
               </div>
             )}
-          </section>
+          </CollapsibleSection>
 
           {/* Completed Runs */}
-          <section id="delivery-history" className="scroll-mt-24">
-            <h2 className="text-lg font-extrabold text-charcoal">
-              {t('volunteer.deliveryHistoryHeading', { count: myCompleted.length })}
-            </h2>
+          <CollapsibleSection
+            id="delivery-history"
+            title={t('volunteer.deliveryHistoryHeading', { count: myCompleted.length })}
+            icon={PackageCheck}
+            badge={myCompleted.length}
+            defaultOpen={false}
+          >
             {myCompleted.length === 0 ? (
-              <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-500">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 text-xs text-slate-500">
                 {t('volunteer.deliveryHistoryEmpty')}
               </div>
             ) : (
-              <div className="mt-3 space-y-3">
+              <div className="space-y-3">
                 {myCompleted.map((task) => (
                   <div
                     key={task.id}
@@ -525,7 +541,7 @@ export function VolunteerDashboard() {
                 ))}
               </div>
             )}
-          </section>
+          </CollapsibleSection>
         </div>
 
         {/* Sticky Route Map Column */}
