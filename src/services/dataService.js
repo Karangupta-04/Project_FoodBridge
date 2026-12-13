@@ -12,6 +12,8 @@ import {
   DEMO_LOGS,
   DEMO_VERIFICATION_EVENTS,
   DEMO_NOTIFICATIONS,
+  DEMO_COMMUNITY_REPORTS,
+  DEMO_COMMUNITY_ALLOCATIONS,
 } from '../data/demoSeed';
 import {
   compressImageToDataUrl,
@@ -238,6 +240,10 @@ function loadDemoDb() {
           verificationEvents:
             parsed.verificationEvents || structuredClone(DEMO_VERIFICATION_EVENTS),
           notifications: parsed.notifications || structuredClone(DEMO_NOTIFICATIONS),
+          communityReports:
+            parsed.communityReports || structuredClone(DEMO_COMMUNITY_REPORTS),
+          communityAllocations:
+            parsed.communityAllocations || structuredClone(DEMO_COMMUNITY_ALLOCATIONS),
           verificationSettings: parsed.verificationSettings || {
             similarity_threshold: 70,
           },
@@ -255,6 +261,8 @@ function loadDemoDb() {
     logs: structuredClone(DEMO_LOGS),
     verificationEvents: structuredClone(DEMO_VERIFICATION_EVENTS),
     notifications: structuredClone(DEMO_NOTIFICATIONS),
+    communityReports: structuredClone(DEMO_COMMUNITY_REPORTS),
+    communityAllocations: structuredClone(DEMO_COMMUNITY_ALLOCATIONS),
     verificationSettings: { similarity_threshold: 70 },
   };
   saveDemoDb(initial);
@@ -270,7 +278,16 @@ function saveDemoDb(db) {
 
 function enrichListing(listing, profiles) {
   const provider = profiles.find((p) => p.id === listing.provider_id) || null;
-  return { ...listing, provider };
+  const allocated = Number(listing.allocated_quantity || 0);
+  const servings = Number(listing.servings_estimate || 0);
+  return {
+    ...listing,
+    distribution_type: listing.distribution_type || 'open_to_all',
+    allocated_quantity: allocated,
+    available_quantity:
+      listing.available_quantity ?? Math.max(0, servings - allocated),
+    provider,
+  };
 }
 
 function normalizeSelfPickupRequest(req) {
@@ -658,7 +675,9 @@ export const dataService = {
         .select('*')
         .order('created_at', { ascending: false });
       if (!includeAll) {
-        query = query.in('status', ['available', 'requested']);
+        query = query
+          .in('status', ['available', 'requested'])
+          .eq('distribution_type', 'open_to_all');
       }
       const { data, error } = await query;
       if (error) throw formatListingPermissionError(error);
@@ -668,7 +687,11 @@ export const dataService = {
     const db = loadDemoDb();
     let rows = db.listings.map((l) => enrichListing(l, db.profiles));
     if (!includeAll) {
-      rows = rows.filter((l) => ['available', 'requested'].includes(l.status));
+      rows = rows.filter(
+        (l) =>
+          ['available', 'requested'].includes(l.status) &&
+          (l.distribution_type || 'open_to_all') === 'open_to_all'
+      );
     }
     return rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   },
@@ -682,6 +705,10 @@ export const dataService = {
     }
     if (!['raw', 'cooked'].includes(payload.food_preparation_type)) {
       throw new Error('Choose whether this batch contains Raw Food or Cooked Food before publishing.');
+    }
+    const distributionType = payload.distribution_type || 'open_to_all';
+    if (!['community_care', 'open_to_all'].includes(distributionType)) {
+      throw new Error('Please choose who can access this food batch (Community Care or Open to All).');
     }
     if (!isValidCoordinates(payload.latitude, payload.longitude)) {
       throw new Error('Please select a valid pickup location on the map.');
@@ -700,14 +727,47 @@ export const dataService = {
       }
     }
 
+    const { communityAllocations = [], ...restPayload } = payload;
+    const servingsTotal = Number(restPayload.servings_estimate);
+
+    if (distributionType === 'community_care') {
+      if (!Array.isArray(communityAllocations) || communityAllocations.length === 0) {
+        throw new Error('Select at least one Community Help report for a Community Care batch.');
+      }
+      const seenReports = new Set();
+      let totalAlloc = 0;
+      for (const alloc of communityAllocations) {
+        if (!alloc?.community_report_id) {
+          throw new Error('Invalid Community Help report selection.');
+        }
+        if (seenReports.has(alloc.community_report_id)) {
+          throw new Error('Duplicate Community Help report selected in the same batch.');
+        }
+        seenReports.add(alloc.community_report_id);
+        const qty = Number(alloc.allocated_quantity);
+        if (!(qty > 0)) {
+          throw new Error('Allocated servings for each selected report must be greater than zero.');
+        }
+        totalAlloc += qty;
+      }
+      if (totalAlloc > servingsTotal) {
+        throw new Error(
+          `Allocated servings (${totalAlloc}) exceed available batch servings (${servingsTotal}).`
+        );
+      }
+    }
+
     const cleanPayload = {
-      ...payload,
-      description: typeof payload.description === 'string' ? payload.description.trim() : '',
-      quantity_value: Number(payload.quantity_value),
-      servings_estimate: Number(payload.servings_estimate),
-      prepared_at: payload.prepared_at || new Date().toISOString(),
-      latitude: Number(payload.latitude),
-      longitude: Number(payload.longitude),
+      ...restPayload,
+      distribution_type: distributionType,
+      description: typeof restPayload.description === 'string' ? restPayload.description.trim() : '',
+      quantity_value: Number(restPayload.quantity_value),
+      servings_estimate: servingsTotal,
+      allocated_quantity: 0,
+      available_quantity: servingsTotal,
+      prepared_at: restPayload.prepared_at || new Date().toISOString(),
+      latitude: Number(restPayload.latitude),
+      longitude: Number(restPayload.longitude),
     };
 
     if (isSupabaseConfigured) {
@@ -722,12 +782,24 @@ export const dataService = {
         .select('*')
         .single();
       if (error) throw formatListingPermissionError(error);
+
+      if (distributionType === 'community_care' && communityAllocations.length > 0) {
+        const { error: allocErr } = await supabase.rpc('create_community_care_allocations', {
+          p_listing_id: data.id,
+          p_allocations: communityAllocations.map((a) => ({
+            community_report_id: a.community_report_id,
+            allocated_quantity: Number(a.allocated_quantity),
+          })),
+        });
+        if (allocErr) throw allocErr;
+      }
+
       await supabase.from('activity_logs').insert({
         actor_id: sessionUser.id,
         action: 'listing_created',
         entity_type: 'food_listing',
         entity_id: data.id,
-        summary: `${actorProfile.organization_name || actorProfile.full_name} listed ${cleanPayload.servings_estimate} meals (${cleanPayload.title}).`,
+        summary: `${actorProfile.organization_name || actorProfile.full_name} listed ${cleanPayload.servings_estimate} meals (${cleanPayload.title}) [${distributionType === 'community_care' ? 'Community Care' : 'Open to All'}].`,
       });
       return { ...data, provider: actorProfile };
     }
@@ -742,13 +814,18 @@ export const dataService = {
       created_at: new Date().toISOString(),
     };
     db.listings.unshift(newListing);
+
+    if (distributionType === 'community_care' && communityAllocations.length > 0) {
+      this._applyDemoCommunityAllocations(db, newListing, communityAllocations, actorProfile);
+    }
+
     db.logs.unshift({
       id: uid('log'),
       actor_id: actorProfile.id,
       action: 'listing_created',
       entity_type: 'food_listing',
       entity_id: newListing.id,
-      summary: `${actorProfile.organization_name || actorProfile.full_name} listed ${cleanPayload.servings_estimate} meals (${cleanPayload.title}).`,
+      summary: `${actorProfile.organization_name || actorProfile.full_name} listed ${cleanPayload.servings_estimate} meals (${cleanPayload.title}) [${distributionType === 'community_care' ? 'Community Care' : 'Open to All'}].`,
       created_at: new Date().toISOString(),
     });
     saveDemoDb(db);
@@ -2379,6 +2456,16 @@ export const dataService = {
           { event: '*', schema: 'public', table: 'notifications' },
           () => onUpdate()
         )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'community_reports' },
+          () => onUpdate()
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'community_food_allocations' },
+          () => onUpdate()
+        )
         .subscribe();
 
       return () => {
@@ -2400,6 +2487,690 @@ export const dataService = {
         window.removeEventListener('storage', handleStorage);
       }
     };
+  },
+
+  // ---------------------------------------------------------------------------
+  // COMMUNITY HELP & COMMUNITY CARE
+  // ---------------------------------------------------------------------------
+  _applyDemoCommunityAllocations(db, listing, allocations, actorProfile) {
+    const now = new Date().toISOString();
+    let totalNew = 0;
+    const reports = db.communityReports || [];
+    const allocs = db.communityAllocations || [];
+
+    for (const item of allocations) {
+      const qty = Number(item.allocated_quantity);
+      const reportIdx = reports.findIndex((r) => r.id === item.community_report_id);
+      if (reportIdx === -1) throw new Error('Community Help report not found.');
+      const report = reports[reportIdx];
+      if (report.status !== 'active') {
+        throw new Error(`Report ${report.report_code || report.id} already has an offered food batch and is locked.`);
+      }
+      const dup = allocs.some(
+        (a) =>
+          a.community_report_id === report.id &&
+          a.allocation_status !== 'cancelled'
+      );
+      if (dup) {
+        throw new Error(`Report ${report.report_code || report.id} already has an offered food batch.`);
+      }
+      totalNew += qty;
+      const allocRow = {
+        id: uid('demo-alloc'),
+        food_listing_id: listing.id,
+        community_report_id: report.id,
+        provider_id: listing.provider_id,
+        ngo_id: null,
+        volunteer_id: null,
+        allocated_quantity: qty,
+        allocation_status: 'allocated',
+        delivery_mode: 'volunteer',
+        food_request_id: null,
+        notes: null,
+        created_at: now,
+        updated_at: now,
+      };
+      allocs.unshift(allocRow);
+
+      if (report.status === 'active') {
+        reports[reportIdx] = { ...report, status: 'matched', updated_at: now };
+      }
+
+      db.notifications = db.notifications || [];
+      db.notifications.unshift({
+        id: uid('notif'),
+        recipient_id: report.reporter_id,
+        type: 'community_care_available',
+        title: 'Community Care Food Matched',
+        message: `${actorProfile.organization_name || actorProfile.full_name} reserved ${qty} servings from "${listing.title}" for report ${report.report_code || report.id}.`,
+        is_read: false,
+        created_at: now,
+      });
+    }
+
+    const avail = listing.available_quantity ?? listing.servings_estimate;
+    if (totalNew > avail) {
+      throw new Error(`Requested allocation (${totalNew} servings) exceeds available batch quantity (${avail} servings).`);
+    }
+
+    listing.allocated_quantity = Number(listing.allocated_quantity || 0) + totalNew;
+    listing.available_quantity = Math.max(0, Number(listing.servings_estimate) - listing.allocated_quantity);
+    if (listing.available_quantity <= 0) {
+      listing.status = 'reserved';
+    }
+
+    // Notify verified NGOs
+    const ngos = (db.profiles || []).filter(
+      (p) => p.role === 'ngo' && p.verification_status === 'verified'
+    );
+    for (const ngo of ngos) {
+      db.notifications.unshift({
+        id: uid('notif'),
+        recipient_id: ngo.id,
+        type: 'community_care_ngo_alert',
+        title: 'Community Care Batch Available for Coordination',
+        message: `Community Care batch "${listing.title}" (${totalNew} servings across ${allocations.length} report(s)) is ready for NGO coordination.`,
+        is_read: false,
+        created_at: now,
+      });
+    }
+
+    db.communityReports = reports;
+    db.communityAllocations = allocs;
+  },
+
+  async uploadCommunityReportPhoto(file, userId) {
+    if (!file) throw new Error('A photograph is required for Community Help reports.');
+    if (isSupabaseConfigured) {
+      const sessionUser = await getAuthenticatedSessionUser();
+      const ext = file.name?.split('.').pop()?.toLowerCase() || 'jpg';
+      const safeExt = ['jpg', 'jpeg', 'png', 'webp'].includes(ext) ? ext : 'jpg';
+      const path = `${sessionUser.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+      const { error } = await supabase.storage
+        .from('community-reports')
+        .upload(path, file, {
+          cacheControl: '3600',
+          upsert: false,
+          contentType: file.type || 'image/jpeg',
+        });
+      if (error) throw error;
+      return path;
+    }
+
+    return compressImageToDataUrl(file, 720);
+  },
+
+  async getCommunityReportPhotoUrl(photoPath) {
+    if (!photoPath) return null;
+    if (
+      photoPath.startsWith('data:') ||
+      photoPath.startsWith('http://') ||
+      photoPath.startsWith('https://')
+    ) {
+      return photoPath;
+    }
+    if (!isSupabaseConfigured) return photoPath;
+    const { data, error } = await supabase.storage
+      .from('community-reports')
+      .createSignedUrl(photoPath, 3600);
+    if (error) return null;
+    return data?.signedUrl || null;
+  },
+
+  async listCommunityReports({ status } = {}) {
+    if (isSupabaseConfigured) {
+      let query = supabase
+        .from('community_reports')
+        .select('*')
+        .order('reported_at', { ascending: false });
+      if (status && status !== 'all') {
+        query = query.eq('status', status);
+      }
+      const { data, error } = await query;
+      if (error) throw error;
+      const rows = data || [];
+      const ids = [];
+      for (const r of rows) {
+        if (r.reporter_id) ids.push(r.reporter_id);
+        if (r.assigned_ngo_id) ids.push(r.assigned_ngo_id);
+        if (r.assigned_volunteer_id) ids.push(r.assigned_volunteer_id);
+      }
+      const pMap = await enrichSupabaseParticipantMaps(ids);
+      return rows.map((r) => ({
+        ...r,
+        reporter: pMap.get(r.reporter_id) || null,
+        assigned_ngo: r.assigned_ngo_id ? pMap.get(r.assigned_ngo_id) || null : null,
+        assigned_volunteer: r.assigned_volunteer_id
+          ? pMap.get(r.assigned_volunteer_id) || null
+          : null,
+      }));
+    }
+
+    const db = loadDemoDb();
+    let rows = (db.communityReports || []).map((r) => ({
+      ...r,
+      reporter: db.profiles.find((p) => p.id === r.reporter_id) || null,
+      assigned_ngo: r.assigned_ngo_id
+        ? db.profiles.find((p) => p.id === r.assigned_ngo_id) || null
+        : null,
+      assigned_volunteer: r.assigned_volunteer_id
+        ? db.profiles.find((p) => p.id === r.assigned_volunteer_id) || null
+        : null,
+    }));
+    if (status && status !== 'all') {
+      rows = rows.filter((r) => r.status === status);
+    }
+    return rows.sort((a, b) => new Date(b.reported_at) - new Date(a.reported_at));
+  },
+
+  async createCommunityReport(payload, actorProfile) {
+    if (!hasCapability(actorProfile, 'volunteer')) {
+      throw new Error('Only Riding Saviours can create Community Help reports.');
+    }
+    if (actorProfile?.verification_status === 'rejected') {
+      throw new Error('Rejected accounts cannot submit Community Help reports.');
+    }
+    if (!payload.photoFile && !payload.photo_path) {
+      throw new Error('Please capture or upload a photograph of the person/people requiring assistance.');
+    }
+    if (!Array.isArray(payload.assistance_types) || payload.assistance_types.length === 0) {
+      throw new Error('Select at least one type of assistance required.');
+    }
+    if (!isValidCoordinates(payload.latitude, payload.longitude)) {
+      throw new Error('Valid GPS latitude and longitude are required.');
+    }
+    if (!payload.address || !String(payload.address).trim()) {
+      throw new Error('A readable address is required.');
+    }
+
+    const photoPath = payload.photoFile
+      ? await this.uploadCommunityReportPhoto(payload.photoFile, actorProfile.id)
+      : payload.photo_path;
+
+    const cleanPeopleCount =
+      payload.people_count !== undefined &&
+      payload.people_count !== null &&
+      String(payload.people_count).trim() !== ''
+        ? Math.max(1, Number(payload.people_count))
+        : null;
+
+    const now = new Date().toISOString();
+
+    if (isSupabaseConfigured) {
+      const sessionUser = await getAuthenticatedSessionUser();
+      const { data, error } = await supabase
+        .from('community_reports')
+        .insert({
+          reporter_id: sessionUser.id,
+          photo_path: photoPath,
+          description: payload.description ? String(payload.description).trim() : null,
+          people_count: cleanPeopleCount,
+          assistance_types: payload.assistance_types,
+          latitude: Number(payload.latitude),
+          longitude: Number(payload.longitude),
+          address: String(payload.address).trim(),
+          status: 'active',
+          reported_at: now,
+        })
+        .select('*')
+        .single();
+      if (error) throw error;
+      await supabase.from('activity_logs').insert({
+        actor_id: sessionUser.id,
+        action: 'community_report_created',
+        entity_type: 'community_report',
+        entity_id: data.id,
+        summary: `${actorProfile.full_name} filed Community Help report ${data.report_code || ''} at ${data.address}.`,
+      });
+      return { ...data, reporter: actorProfile };
+    }
+
+    const db = loadDemoDb();
+    const nextNum = String((db.communityReports?.length || 0) + 1).padStart(3, '0');
+    const newReport = {
+      id: uid('demo-cr'),
+      report_code: `CH-${nextNum}`,
+      reporter_id: actorProfile.id,
+      photo_path: photoPath,
+      description: payload.description ? String(payload.description).trim() : null,
+      people_count: cleanPeopleCount,
+      assistance_types: payload.assistance_types,
+      latitude: Number(payload.latitude),
+      longitude: Number(payload.longitude),
+      address: String(payload.address).trim(),
+      status: 'active',
+      assigned_ngo_id: null,
+      assigned_volunteer_id: null,
+      reported_at: now,
+      created_at: now,
+      updated_at: now,
+    };
+    db.communityReports = [newReport, ...(db.communityReports || [])];
+    db.logs.unshift({
+      id: uid('log'),
+      actor_id: actorProfile.id,
+      action: 'community_report_created',
+      entity_type: 'community_report',
+      entity_id: newReport.id,
+      summary: `${actorProfile.full_name} filed Community Help report ${newReport.report_code} at ${newReport.address}.`,
+      created_at: now,
+    });
+    saveDemoDb(db);
+    return { ...newReport, reporter: actorProfile };
+  },
+
+  async updateCommunityReportStatus(reportId, status, actorProfile) {
+    if (actorProfile?.role !== 'admin') {
+      throw new Error('Only Platform Admins can update Community Help report status.');
+    }
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('admin_update_community_report_status', {
+        p_report_id: reportId,
+        p_status: status,
+      });
+      if (error) throw error;
+      return data;
+    }
+
+    const db = loadDemoDb();
+    const now = new Date().toISOString();
+    const idx = (db.communityReports || []).findIndex((r) => r.id === reportId);
+    if (idx === -1) throw new Error('Report not found.');
+    db.communityReports[idx] = {
+      ...db.communityReports[idx],
+      status,
+      completed_at: status === 'completed' ? now : db.communityReports[idx].completed_at,
+      updated_at: now,
+    };
+    if (status === 'completed') {
+      db.communityAllocations = (db.communityAllocations || []).map((a) =>
+        a.community_report_id === reportId && a.allocation_status !== 'cancelled'
+          ? { ...a, allocation_status: 'completed', updated_at: now }
+          : a
+      );
+    }
+    saveDemoDb(db);
+    return db.communityReports[idx];
+  },
+
+  async listCommunityAllocations({ listingId, reportId, ngoId, providerId } = {}) {
+    if (isSupabaseConfigured) {
+      let query = supabase
+        .from('community_food_allocations')
+        .select(`
+          *,
+          listing:food_listings(*),
+          report:community_reports(*)
+        `)
+        .order('created_at', { ascending: false });
+      if (listingId) query = query.eq('food_listing_id', listingId);
+      if (reportId) query = query.eq('community_report_id', reportId);
+      if (ngoId) query = query.eq('ngo_id', ngoId);
+      if (providerId) query = query.eq('provider_id', providerId);
+      const { data, error } = await query;
+      if (error) throw error;
+      const rows = data || [];
+      const ids = [];
+      for (const a of rows) {
+        if (a.provider_id) ids.push(a.provider_id);
+        if (a.ngo_id) ids.push(a.ngo_id);
+        if (a.volunteer_id) ids.push(a.volunteer_id);
+        if (a.report?.reporter_id) ids.push(a.report.reporter_id);
+      }
+      const pMap = await enrichSupabaseParticipantMaps(ids);
+      return rows.map((a) => ({
+        ...a,
+        provider: pMap.get(a.provider_id) || null,
+        ngo: a.ngo_id ? pMap.get(a.ngo_id) || null : null,
+        volunteer: a.volunteer_id ? pMap.get(a.volunteer_id) || null : null,
+        report: a.report
+          ? { ...a.report, reporter: pMap.get(a.report.reporter_id) || null }
+          : null,
+      }));
+    }
+
+    const db = loadDemoDb();
+    let rows = (db.communityAllocations || []).map((a) => {
+      const listing = db.listings.find((l) => l.id === a.food_listing_id) || null;
+      const report = (db.communityReports || []).find((r) => r.id === a.community_report_id) || null;
+      return {
+        ...a,
+        listing: listing ? enrichListing(listing, db.profiles) : null,
+        report: report
+          ? {
+              ...report,
+              reporter: db.profiles.find((p) => p.id === report.reporter_id) || null,
+            }
+          : null,
+        provider: db.profiles.find((p) => p.id === a.provider_id) || null,
+        ngo: a.ngo_id ? db.profiles.find((p) => p.id === a.ngo_id) || null : null,
+        volunteer: a.volunteer_id
+          ? db.profiles.find((p) => p.id === a.volunteer_id) || null
+          : null,
+      };
+    });
+    if (listingId) rows = rows.filter((a) => a.food_listing_id === listingId);
+    if (reportId) rows = rows.filter((a) => a.community_report_id === reportId);
+    if (ngoId) rows = rows.filter((a) => a.ngo_id === ngoId);
+    if (providerId) rows = rows.filter((a) => a.provider_id === providerId);
+    return rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  },
+
+  async coordinateCommunityCare({ allocationId, deliveryMode = 'volunteer', notes = '', ngoProfile }) {
+    if (ngoProfile?.role !== 'ngo' || ngoProfile?.verification_status !== 'verified') {
+      throw new Error('Only verified NGOs can coordinate Community Care assistance.');
+    }
+    if (!['volunteer', 'self_pickup'].includes(deliveryMode)) {
+      throw new Error('Choose Riding Saviour delivery or NGO self-pickup.');
+    }
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('ngo_coordinate_community_care', {
+        p_allocation_id: allocationId,
+        p_delivery_mode: deliveryMode,
+        p_notes: notes || null,
+      });
+      if (error) throw error;
+      return data;
+    }
+
+    const db = loadDemoDb();
+    const now = new Date().toISOString();
+    const idx = (db.communityAllocations || []).findIndex((a) => a.id === allocationId);
+    if (idx === -1) throw new Error('Allocation not found.');
+    const alloc = db.communityAllocations[idx];
+    if (alloc.allocation_status !== 'allocated' || alloc.ngo_id) {
+      throw new Error('This allocation has already been coordinated.');
+    }
+    const reportIdx = (db.communityReports || []).findIndex(
+      (r) => r.id === alloc.community_report_id
+    );
+    const report = reportIdx !== -1 ? db.communityReports[reportIdx] : null;
+
+    const reqId = uid('demo-req');
+    const newReq = {
+      id: reqId,
+      listing_id: alloc.food_listing_id,
+      ngo_id: ngoProfile.id,
+      requested_servings: alloc.allocated_quantity,
+      delivery_preference: deliveryMode,
+      status: 'approved',
+      ngo_notes: notes || `Community Care coordination for ${report?.report_code || 'report'}`,
+      provider_response_note: 'Auto-approved via Community Care allocation',
+      pickup_status: deliveryMode === 'self_pickup' ? 'pending_pickup' : null,
+      image_verification_status: 'pending',
+      community_allocation_id: alloc.id,
+      created_at: now,
+    };
+    db.requests.unshift(newReq);
+
+    if (deliveryMode === 'volunteer') {
+      const nextNum = String((db.deliveries?.length || 0) + 1).padStart(3, '0');
+      db.deliveries.unshift(
+        normalizeDemoDelivery({
+          id: uid('demo-del'),
+          delivery_code: `FB-DEL-${nextNum}`,
+          listing_id: alloc.food_listing_id,
+          request_id: reqId,
+          provider_id: alloc.provider_id,
+          ngo_id: ngoProfile.id,
+          volunteer_id: null,
+          status: 'awaiting_volunteer',
+          delivery_status: 'Pending',
+          image_comparison_status: 'Pending',
+          delivery_notes: `Community Care delivery for ${report?.report_code || 'Report'} (${report?.address || ''})`,
+          created_at: now,
+        })
+      );
+    }
+
+    db.communityAllocations[idx] = {
+      ...alloc,
+      ngo_id: ngoProfile.id,
+      delivery_mode: deliveryMode,
+      food_request_id: reqId,
+      allocation_status: 'ngo_accepted',
+      notes: notes || alloc.notes,
+      updated_at: now,
+    };
+
+    if (reportIdx !== -1) {
+      db.communityReports[reportIdx] = {
+        ...report,
+        assigned_ngo_id: ngoProfile.id,
+        status: 'in_progress',
+        updated_at: now,
+      };
+    }
+
+    db.notifications = db.notifications || [];
+    db.notifications.unshift({
+      id: uid('notif'),
+      recipient_id: alloc.provider_id,
+      type: 'community_care_ngo_accepted',
+      title: 'NGO Accepted Community Care Coordination',
+      message: `${ngoProfile.organization_name || ngoProfile.full_name} accepted coordination (${deliveryMode}) for ${report?.report_code || 'report'}.`,
+      is_read: false,
+      created_at: now,
+    });
+
+    db.logs.unshift({
+      id: uid('log'),
+      actor_id: ngoProfile.id,
+      action: 'community_care_ngo_accepted',
+      entity_type: 'community_food_allocation',
+      entity_id: alloc.id,
+      summary: `${ngoProfile.organization_name || ngoProfile.full_name} accepted Community Care allocation for ${report?.report_code || 'report'}.`,
+      created_at: now,
+    });
+
+    saveDemoDb(db);
+    return db.communityAllocations[idx];
+  },
+
+  async claimCommunityCareAllocation(allocationId, volunteerProfile) {
+    if (!hasCapability(volunteerProfile, 'volunteer')) {
+      throw new Error('Only Riding Saviours can claim Community Care deliveries.');
+    }
+    if (volunteerProfile?.verification_status === 'rejected') {
+      throw new Error('Rejected accounts cannot claim deliveries.');
+    }
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('claim_community_care_allocation', {
+        p_allocation_id: allocationId,
+      });
+      if (error) throw error;
+      return data;
+    }
+
+    const db = loadDemoDb();
+    const now = new Date().toISOString();
+    const idx = (db.communityAllocations || []).findIndex((a) => a.id === allocationId);
+    if (idx === -1) throw new Error('Community Care allocation not found.');
+    const alloc = db.communityAllocations[idx];
+    if (alloc.allocation_status !== 'allocated' || alloc.volunteer_id) {
+      throw new Error('This Community Care delivery has already been claimed.');
+    }
+
+    db.communityAllocations[idx] = {
+      ...alloc,
+      volunteer_id: volunteerProfile.id,
+      allocation_status: 'rider_assigned',
+      updated_at: now,
+    };
+
+    const reportIdx = (db.communityReports || []).findIndex(
+      (r) => r.id === alloc.community_report_id
+    );
+    const report = reportIdx !== -1 ? db.communityReports[reportIdx] : null;
+    if (reportIdx !== -1) {
+      db.communityReports[reportIdx] = {
+        ...report,
+        assigned_volunteer_id: volunteerProfile.id,
+        status: 'in_progress',
+        updated_at: now,
+      };
+    }
+
+    db.notifications = db.notifications || [];
+    db.notifications.unshift({
+      id: uid('notif'),
+      recipient_id: alloc.provider_id,
+      type: 'community_care_rider_assigned',
+      title: 'Riding Saviour Claimed Community Care Pickup',
+      message: `${volunteerProfile.full_name} claimed pickup for report ${report?.report_code || ''}.`,
+      is_read: false,
+      created_at: now,
+    });
+
+    db.logs.unshift({
+      id: uid('log'),
+      actor_id: volunteerProfile.id,
+      action: 'community_care_rider_claimed',
+      entity_type: 'community_food_allocation',
+      entity_id: alloc.id,
+      summary: `${volunteerProfile.full_name} claimed Community Care delivery for ${report?.report_code || 'report'}.`,
+      created_at: now,
+    });
+
+    saveDemoDb(db);
+    return db.communityAllocations[idx];
+  },
+
+  async pickupCommunityCareAllocation(allocationId, volunteerProfile) {
+    if (!hasCapability(volunteerProfile, 'volunteer')) {
+      throw new Error('Only Riding Saviours can update Community Care pickup status.');
+    }
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('pickup_community_care_allocation', {
+        p_allocation_id: allocationId,
+      });
+      if (error) throw error;
+      return data;
+    }
+
+    const db = loadDemoDb();
+    const now = new Date().toISOString();
+    const idx = (db.communityAllocations || []).findIndex((a) => a.id === allocationId);
+    if (idx === -1) throw new Error('Community Care allocation not found.');
+    const alloc = db.communityAllocations[idx];
+    if (alloc.volunteer_id !== volunteerProfile.id) {
+      throw new Error('Only the assigned Riding Saviour can mark this batch picked up.');
+    }
+    if (alloc.allocation_status !== 'rider_assigned') {
+      throw new Error('Allocation must be claimed before marking picked up.');
+    }
+
+    db.communityAllocations[idx] = {
+      ...alloc,
+      allocation_status: 'picked_up',
+      picked_up_at: now,
+      updated_at: now,
+    };
+
+    const listingIdx = db.listings.findIndex((l) => l.id === alloc.food_listing_id);
+    if (listingIdx !== -1 && ['available', 'reserved'].includes(db.listings[listingIdx].status)) {
+      db.listings[listingIdx].status = 'in_transit';
+    }
+
+    saveDemoDb(db);
+    return db.communityAllocations[idx];
+  },
+
+  async verifyCommunityCareDelivery({ allocationId, photoFile, notes = '', volunteerProfile }) {
+    if (!hasCapability(volunteerProfile, 'volunteer')) {
+      throw new Error('Only Riding Saviours can verify Community Care delivery.');
+    }
+    if (!photoFile) {
+      throw new Error('A live delivery verification photograph is required.');
+    }
+
+    const photoPath = await this.uploadCommunityReportPhoto(photoFile, volunteerProfile.id);
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('verify_community_care_delivery', {
+        p_allocation_id: allocationId,
+        p_photo_path: photoPath,
+        p_notes: notes || null,
+      });
+      if (error) throw error;
+      return data;
+    }
+
+    const db = loadDemoDb();
+    const now = new Date().toISOString();
+    const idx = (db.communityAllocations || []).findIndex((a) => a.id === allocationId);
+    if (idx === -1) throw new Error('Community Care allocation not found.');
+    const alloc = db.communityAllocations[idx];
+    if (alloc.volunteer_id !== volunteerProfile.id) {
+      throw new Error('Only the assigned Riding Saviour can verify this delivery.');
+    }
+    if (alloc.allocation_status !== 'picked_up') {
+      throw new Error('Batch must be marked picked up before verifying delivery.');
+    }
+
+    db.communityAllocations[idx] = {
+      ...alloc,
+      allocation_status: 'completed',
+      delivery_verification_photo_path: photoPath,
+      delivered_at: now,
+      verified_at: now,
+      notes: notes || alloc.notes,
+      updated_at: now,
+    };
+
+    const reportIdx = (db.communityReports || []).findIndex(
+      (r) => r.id === alloc.community_report_id
+    );
+    const report = reportIdx !== -1 ? db.communityReports[reportIdx] : null;
+    if (reportIdx !== -1) {
+      db.communityReports[reportIdx] = {
+        ...report,
+        status: 'completed',
+        completed_at: now,
+        updated_at: now,
+      };
+    }
+
+    const pendingCount = (db.communityAllocations || []).filter(
+      (a) =>
+        a.food_listing_id === alloc.food_listing_id &&
+        !['completed', 'cancelled'].includes(a.allocation_status)
+    ).length;
+    const listingIdx = db.listings.findIndex((l) => l.id === alloc.food_listing_id);
+    if (
+      listingIdx !== -1 &&
+      pendingCount === 0 &&
+      Number(db.listings[listingIdx].available_quantity ?? 0) <= 0
+    ) {
+      db.listings[listingIdx].status = 'completed';
+    }
+
+    db.notifications = db.notifications || [];
+    db.notifications.unshift({
+      id: uid('notif'),
+      recipient_id: alloc.provider_id,
+      type: 'community_care_delivered',
+      title: 'Community Care Delivery Verified',
+      message: `Food for report ${report?.report_code || ''} was delivered and verified with live photo.`,
+      is_read: false,
+      created_at: now,
+    });
+
+    db.logs.unshift({
+      id: uid('log'),
+      actor_id: volunteerProfile.id,
+      action: 'community_care_delivery_verified',
+      entity_type: 'community_food_allocation',
+      entity_id: alloc.id,
+      summary: `${volunteerProfile.full_name} delivered & verified Community Care food for ${report?.report_code || 'report'}.`,
+      created_at: now,
+    });
+
+    saveDemoDb(db);
+    return db.communityAllocations[idx];
   },
 
   // ---------------------------------------------------------------------------

@@ -27,6 +27,7 @@ import {
   isValidCoordinates,
 } from '../utils/formatters';
 import { StatCard, EmptyState } from '../components/common/StatCard';
+import { CollapsibleSection } from '../components/common/CollapsibleSection';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { VerificationBanner } from '../components/common/VerificationBanner';
 import { CameraCaptureModal } from '../components/common/CameraCaptureModal';
@@ -34,6 +35,7 @@ import { DeliveryVerificationCard } from '../components/common/DeliveryVerificat
 import { FoodImage } from '../components/common/FoodImage';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 import { RequestFoodModal } from '../components/ngo/RequestFoodModal';
+import { CommunityHelpSection } from '../components/community/CommunityHelpSection';
 
 export function NgoDashboard() {
   const { profile } = useAuth();
@@ -276,16 +278,25 @@ export function NgoDashboard() {
         />
       </div>
 
+      <CommunityHelpSection
+        mode="ngo"
+        profile={profile}
+        onDataChanged={loadData}
+      />
+
       {tab === 'requests' ? (
-        <section className="mt-8">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-extrabold text-charcoal">
-              {t('ngo.trackerHeading')}
-            </h2>
+        <CollapsibleSection
+          className="mt-6"
+          title={t('ngo.trackerHeading')}
+          icon={Truck}
+          badge={requests.length}
+          defaultOpen={true}
+          headerAction={
             <Link to="/explore" className="text-xs font-semibold text-forest-600 hover:underline">
               {t('ngo.openFullMap')}
             </Link>
-          </div>
+          }
+        >
 
           {loading ? (
             <div className="mt-4 space-y-4">
@@ -546,9 +557,16 @@ export function NgoDashboard() {
               })}
             </div>
           )}
-        </section>
+        </CollapsibleSection>
       ) : (
-        <section className="mt-8 space-y-4">
+        <CollapsibleSection
+          className="mt-6"
+          title={t('ngo.discoverSurplus', { count: listings.length })}
+          icon={Search}
+          badge={listings.length}
+          defaultOpen={true}
+        >
+          <div className="space-y-4">
           <div className="card flex flex-wrap items-center gap-2 p-3" role="group" aria-label={t('foodPreparationTypes.filterLabel')}>
             {['all', 'cooked', 'raw', 'unclassified'].map((type) => (
               <button
@@ -701,7 +719,8 @@ export function NgoDashboard() {
               </div>
             </div>
           </div>
-        </section>
+          </div>
+        </CollapsibleSection>
       )}
 
       {selectedListing && (
