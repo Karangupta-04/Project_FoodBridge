@@ -79,7 +79,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/95 shadow-[0_1px_8px_rgba(7,59,42,0.04)] backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-2 sm:gap-3">
           <button
@@ -136,14 +136,14 @@ export function Navbar() {
             </button>
           </div>
 
-          <Link to="/" className="flex items-center gap-2">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-forest-600 text-white shadow-sm">
+          <Link to="/" className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-forest text-white shadow-sm">
               <Sprout className="h-5 w-5" />
             </div>
             <div>
-              <span className="text-base font-extrabold tracking-tight text-charcoal sm:text-lg">
+              <span className="text-base font-extrabold tracking-tight text-brand-forest dark:text-slate-100 sm:text-lg">
                 {t('common.appNameFirst')}
-                <span className="text-forest-600">{t('common.appNameSecond')}</span>
+                <span className="text-brand-mint">{t('common.appNameSecond')}</span>
               </span>
             </div>
           </Link>
@@ -308,10 +308,16 @@ export function Navbar() {
             </div>
           ) : (
             <div className="flex items-center gap-2.5">
-              <Link to="/auth" className="btn-secondary whitespace-nowrap py-2">
+              <Link
+                to="/auth"
+                className="btn-secondary whitespace-nowrap rounded-full px-4 py-2 text-brand-forest hover:border-brand-forest/40"
+              >
                 {t('nav.signIn')}
               </Link>
-              <Link to="/auth?mode=signup" className="btn-primary whitespace-nowrap py-2">
+              <Link
+                to="/auth?mode=signup"
+                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-brand-forest px-5 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-forest-800 focus:outline-none focus:ring-2 focus:ring-brand-mint focus:ring-offset-2"
+              >
                 {t('nav.getStarted')}
               </Link>
             </div>

@@ -22,9 +22,14 @@ export default {
         },
         canvas: '#F8FAF7',
         charcoal: '#202A26',
+        brand: {
+          forest: '#073B2A',
+          mint: '#3B9B70',
+          amber: '#E8A23A',
+        },
         urgency: {
           light: '#FEF7E0',
-          DEFAULT: '#EAB308',
+          DEFAULT: '#E8A23A',
           dark: '#B45309',
         }
       },
