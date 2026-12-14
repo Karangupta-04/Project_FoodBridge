@@ -12,6 +12,8 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { VerificationBanner } from '../components/common/VerificationBanner';
 import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
+import { MyBadgesSection } from '../components/journey/MyBadgesSection';
+import { ThankYouNotesPanel } from '../components/recognition/ThankYouNotesPanel';
 
 export function ProfilePage() {
   const { profile, refreshProfile } = useAuth();
@@ -25,6 +27,7 @@ export function ProfilePage() {
     phone: profile?.phone || '',
     address: profile?.address || '',
     capacity_note: profile?.capacity_note || '',
+    leaderboard_visible: profile?.leaderboard_visible !== false,
     latitude: profile?.latitude ?? 12.9716,
     longitude: profile?.longitude ?? 77.5946,
   });
@@ -37,6 +40,7 @@ export function ProfilePage() {
       phone: profile.phone || '',
       address: profile.address || '',
       capacity_note: profile.capacity_note || '',
+      leaderboard_visible: profile.leaderboard_visible !== false,
       latitude: profile.latitude ?? 12.9716,
       longitude: profile.longitude ?? 77.5946,
     });
@@ -51,6 +55,11 @@ export function ProfilePage() {
     setErrorMsg('');
     try {
       await dataService.updateProfile(profile.id, form);
+      try {
+        await dataService.setLeaderboardVisibility(profile.id, form.leaderboard_visible);
+      } catch {
+        // Non-blocking if Live DB migration is not yet applied
+      }
       await refreshProfile();
       setSavedMsg(t('profile.savedSuccess'));
     } catch (err) {
@@ -203,6 +212,27 @@ export function ProfilePage() {
             />
           </div>
 
+          <div className="rounded-xl border border-slate-200 bg-canvas p-3.5 dark:border-slate-700 dark:bg-[#111C17]">
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={form.leaderboard_visible}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, leaderboard_visible: e.target.checked }))
+                }
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-forest-600 focus:ring-forest-500"
+              />
+              <div>
+                <span className="block text-xs font-bold text-charcoal dark:text-slate-100">
+                  {t('profile.leaderboardVisibilityLabel')}
+                </span>
+                <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">
+                  {t('profile.leaderboardVisibilityHint')}
+                </span>
+              </div>
+            </label>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
               <ShieldCheck className="h-4 w-4 text-forest-600" />
@@ -215,6 +245,15 @@ export function ProfilePage() {
           </div>
         </form>
       </div>
+
+      {profile.role !== 'admin' && (
+        <div className="mt-6 space-y-6">
+          <MyBadgesSection profile={profile} />
+          {(profile.role === 'volunteer' || profile.role === 'provider') && (
+            <ThankYouNotesPanel profile={profile} mode={profile.role} />
+          )}
+        </div>
+      )}
     </div>
   );
 }
