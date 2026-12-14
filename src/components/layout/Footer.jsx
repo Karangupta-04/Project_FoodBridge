@@ -8,7 +8,7 @@ export function Footer() {
   const { t } = useLanguage();
 
   return (
-    <footer className="mt-16 border-t border-[#E4DFD6] bg-[#FAF8F4] dark:border-[#21382F] dark:bg-[#13221D]">
+    <footer className="mt-16 border-t border-slate-200/80 bg-white">
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
         <div>
           <div className="flex items-center gap-2">
@@ -26,6 +26,9 @@ export function Footer() {
         <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-slate-600">
           <Link to="/explore" className="hover:text-forest-600">
             {t('footer.surplusMap')}
+          </Link>
+          <Link to="/leaderboard" className="hover:text-forest-600">
+            {t('nav.leaderboard')}
           </Link>
           <Link to="/auth" className="hover:text-forest-600">
             {t('footer.partnerPortal')}

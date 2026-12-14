@@ -182,6 +182,16 @@ export function Navbar() {
           >
             {t('nav.liveSurplusMap')}
           </NavLink>
+          <NavLink
+            to="/leaderboard"
+            className={({ isActive }) =>
+              `whitespace-nowrap text-sm font-semibold transition-colors ${
+                isActive ? 'text-forest-600' : 'text-slate-600 hover:text-charcoal'
+              }`
+            }
+          >
+            {t('nav.leaderboard')}
+          </NavLink>
 
           {profile && canSwitchProviderVolunteer ? (
             <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-canvas p-1 dark:border-slate-700 dark:bg-[#16221D]">
@@ -345,6 +355,13 @@ export function Navbar() {
               className="rounded-xl px-3 py-2 text-sm font-semibold text-charcoal hover:bg-slate-50"
             >
               {t('nav.liveSurplusMap')}
+            </Link>
+            <Link
+              to="/leaderboard"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-xl px-3 py-2 text-sm font-semibold text-charcoal hover:bg-slate-50"
+            >
+              {t('nav.leaderboard')}
             </Link>
             {profile && canSwitchProviderVolunteer ? (
               <>

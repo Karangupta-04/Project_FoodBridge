@@ -23,6 +23,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { CO2_FACTOR_PER_MEAL } from '../config/impact';
+import { AdminRecognitionModeration } from '../components/admin/AdminRecognitionModeration';
 import { dataService } from '../services/dataService';
 import {
   CAPABILITY_META,
@@ -37,8 +38,6 @@ import {
 } from '../utils/formatters';
 import { StatCard } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
-import { CollapsibleSection } from '../components/common/CollapsibleSection';
-import { CommunityHelpSection } from '../components/community/CommunityHelpSection';
 
 export function AdminDashboard() {
   const { profile } = useAuth();
@@ -80,14 +79,12 @@ export function AdminDashboard() {
   const [selfPickupReviewNotes, setSelfPickupReviewNotes] = useState('');
   const [selfPickupReviewBusy, setSelfPickupReviewBusy] = useState(false);
   const [selfPickupReviewError, setSelfPickupReviewError] = useState('');
-  const [communityAllocations, setCommunityAllocations] = useState([]);
-  const [communityReports, setCommunityReports] = useState([]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setActionError('');
     try {
-      const [u, l, act, s, dels, settings, reqs, cAllocs, cReps] = await Promise.all([
+      const [u, l, act, s, dels, settings, reqs] = await Promise.all([
         dataService.listUsers(),
         dataService.listListings({ includeAll: true }),
         dataService.listActivityLogs(),
@@ -95,16 +92,12 @@ export function AdminDashboard() {
         dataService.listDeliveries(),
         dataService.getVerificationSettings(),
         dataService.listRequests(),
-        dataService.listCommunityAllocations(),
-        dataService.listCommunityReports(),
       ]);
       setUsers(u);
       setListings(l);
       setLogs(act);
       setStats(s);
       setDeliveries(dels);
-      setCommunityAllocations(cAllocs || []);
-      setCommunityReports(cReps || []);
       setSelfPickups(
         (reqs || []).filter(
           (r) =>
@@ -404,12 +397,6 @@ export function AdminDashboard() {
         />
       </div>
 
-      <CommunityHelpSection
-        mode="admin"
-        profile={profile}
-        onDataChanged={loadData}
-      />
-
       <div className="mt-8 grid gap-6 lg:grid-cols-12">
         {/* User Verification Queue */}
         <section className="lg:col-span-7">
@@ -622,18 +609,25 @@ export function AdminDashboard() {
       </div>
 
       {/* Delivery Image Verification & Manual Review */}
-      <CollapsibleSection
-        className="mt-6"
-        icon={Camera}
-        title={t('admin.deliveryVerificationHeading')}
-        subtitle={t('admin.deliveryVerificationSub')}
-        badge={
-          reviewRequiredCount > 0
-            ? t('admin.reviewRequiredBadge', { count: reviewRequiredCount })
-            : deliveries.length
-        }
-        defaultOpen={reviewRequiredCount > 0}
-        headerAction={
+      <section className="mt-8 card p-5 sm:p-6">
+        <div className="flex flex-col gap-4 border-b border-slate-100 pb-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <Camera className="h-5 w-5 text-forest-600" />
+              <h2 className="text-base font-extrabold text-charcoal">
+                {t('admin.deliveryVerificationHeading')}
+              </h2>
+              {reviewRequiredCount > 0 && (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                  {t('admin.reviewRequiredBadge', { count: reviewRequiredCount })}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {t('admin.deliveryVerificationSub')}
+            </p>
+          </div>
+
           <form onSubmit={handleSaveThreshold} className="flex flex-wrap items-center gap-2">
             <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal">
               <SlidersHorizontal className="h-3.5 w-3.5 text-forest-600" />
@@ -656,14 +650,13 @@ export function AdminDashboard() {
             >
               {savingThreshold ? t('common.saving') : t('admin.saveThreshold')}
             </button>
-              {thresholdSavedMsg && (
-                <span className="text-[11px] font-semibold text-forest-700">
-                  {thresholdSavedMsg}
-                </span>
-              )}
-            </form>
-        }
-      >
+            {thresholdSavedMsg && (
+              <span className="text-[11px] font-semibold text-forest-700">
+                {thresholdSavedMsg}
+              </span>
+            )}
+          </form>
+        </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {[
@@ -756,21 +749,28 @@ export function AdminDashboard() {
             </table>
           )}
         </div>
-      </CollapsibleSection>
+      </section>
 
       {/* NGO Self-Pickup Camera Verifications */}
-      <CollapsibleSection
-        className="mt-6"
-        icon={Camera}
-        title={t('admin.selfPickupVerificationHeading')}
-        subtitle={t('admin.selfPickupVerificationSub')}
-        badge={
-          selfPickupReviewCount > 0
-            ? t('admin.reviewRequiredBadge', { count: selfPickupReviewCount })
-            : selfPickups.length
-        }
-        defaultOpen={selfPickupReviewCount > 0}
-      >
+      <section className="mt-8 card p-5 sm:p-6">
+        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <Camera className="h-5 w-5 text-forest-600" />
+              <h2 className="text-base font-extrabold text-charcoal">
+                {t('admin.selfPickupVerificationHeading')}
+              </h2>
+              {selfPickupReviewCount > 0 && (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                  {t('admin.reviewRequiredBadge', { count: selfPickupReviewCount })}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {t('admin.selfPickupVerificationSub')}
+            </p>
+          </div>
+        </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {[
@@ -852,17 +852,14 @@ export function AdminDashboard() {
             </table>
           )}
         </div>
-      </CollapsibleSection>
+      </section>
 
       {/* Platform Listings Oversight */}
-      <CollapsibleSection
-        className="mt-6"
-        icon={UtensilsCrossed}
-        title={t('admin.allListingsMonitor', { count: listings.length })}
-        badge={listings.length}
-        defaultOpen={false}
-      >
-        <div className="overflow-x-auto">
+      <section className="mt-8 card p-5 sm:p-6">
+        <h2 className="text-base font-extrabold text-charcoal">
+          {t('admin.allListingsMonitor', { count: listings.length })}
+        </h2>
+        <div className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -906,7 +903,7 @@ export function AdminDashboard() {
             </tbody>
           </table>
         </div>
-      </CollapsibleSection>
+      </section>
 
       {/* CO2 Calculation Methodology Disclosure */}
       <section
@@ -1539,78 +1536,11 @@ export function AdminDashboard() {
           </div>
         </div>
       )}
-      {/* Community Care vs Open to All Distribution Monitoring */}
-      <CollapsibleSection
-        className="mt-6"
-        icon={Activity}
-        title={t('community.adminMonitorTitle')}
-        subtitle={t('community.adminMonitorSubtitle')}
-        badge={communityAllocations.length}
-        defaultOpen={false}
-      >
-        <div className="flex flex-wrap gap-2 text-xs font-bold">
-            <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-800">
-              {t('community.optionCommunityCare')}:{' '}
-              {listings.filter((l) => l.distribution_type === 'community_care').length}
-            </span>
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-charcoal">
-              {t('community.optionOpenToAll')}:{' '}
-              {listings.filter((l) => (l.distribution_type || 'open_to_all') === 'open_to_all').length}
-            </span>
-            <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-800">
-              {t('community.adminPendingReports')}:{' '}
-              {communityReports.filter((r) => ['active', 'matched', 'in_progress'].includes(r.status)).length}
-            </span>
-            <span className="rounded-full bg-sky-100 px-3 py-1 text-sky-800">
-              {t('community.adminCompletedReports')}:{' '}
-              {communityReports.filter((r) => r.status === 'completed').length}
-            </span>
-        </div>
 
-        {communityAllocations.length > 0 && (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2 pr-3 font-semibold">{t('community.reportCol')}</th>
-                  <th className="py-2 pr-3 font-semibold">{t('community.batchCol')}</th>
-                  <th className="py-2 pr-3 font-semibold">{t('community.providerLabel')}</th>
-                  <th className="py-2 pr-3 font-semibold">{t('community.ngoLabel')}</th>
-                  <th className="py-2 pr-3 font-semibold">{t('community.riderLabel')}</th>
-                  <th className="py-2 pr-3 font-semibold">{t('common.servings')}</th>
-                  <th className="py-2 font-semibold">{t('community.allocationStatusLabel')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {communityAllocations.map((alloc) => (
-                  <tr key={alloc.id}>
-                    <td className="py-2.5 pr-3 font-bold text-charcoal dark:text-white">
-                      {alloc.report?.report_code || alloc.community_report_id.slice(0, 8)}
-                    </td>
-                    <td className="py-2.5 pr-3">{alloc.listing?.title || '—'}</td>
-                    <td className="py-2.5 pr-3">
-                      {alloc.provider?.organization_name || alloc.provider?.full_name || '—'}
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      {alloc.ngo?.organization_name || alloc.ngo?.full_name || '—'}
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      {alloc.volunteer?.full_name || '—'}
-                    </td>
-                    <td className="py-2.5 pr-3 font-semibold">{alloc.allocated_quantity}</td>
-                    <td className="py-2.5">
-                      <span className="rounded-full bg-forest-50 px-2 py-0.5 text-[11px] font-bold text-forest-700">
-                        {t(`community.allocationStatuses.${alloc.allocation_status}`)}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CollapsibleSection>
-
+      {/* Food Rescue Journey & Recognition Moderation (isolated) */}
+      <div className="mt-8">
+        <AdminRecognitionModeration adminProfile={profile} />
+      </div>
     </div>
   );
 }
