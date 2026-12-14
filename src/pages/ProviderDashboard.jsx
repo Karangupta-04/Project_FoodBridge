@@ -15,6 +15,9 @@ import {
   Pencil,
   HeartHandshake,
   Globe,
+  Bell,
+  Users,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -56,8 +59,11 @@ export function ProviderDashboard() {
   const location = useLocation();
   const [listings, setListings] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [nearbyNgoCounts, setNearbyNgoCounts] = useState(new Map());
+  const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [lockedDistributionType, setLockedDistributionType] = useState(null);
   const [editingListingId, setEditingListingId] = useState(null);
   const [editingImageUrl, setEditingImageUrl] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -100,12 +106,21 @@ export function ProviderDashboard() {
     setLoading(true);
     setActionError('');
     try {
-      const [allListings, providerReqs] = await Promise.all([
+      const [allListings, providerReqs, notifs] = await Promise.all([
         dataService.listListings({ includeAll: true }),
         dataService.listRequests({ providerId: profile.id }),
+        dataService.listNotifications(profile.id),
       ]);
-      setListings(allListings.filter((l) => l.provider_id === profile.id));
+      const own = allListings.filter((l) => l.provider_id === profile.id);
+      setListings(own);
       setRequests(providerReqs);
+      setNotifications(notifs || []);
+      if (own.length > 0) {
+        const counts = await dataService.getProviderNearbyNgoCounts(own.map((l) => l.id));
+        setNearbyNgoCounts(counts);
+      } else {
+        setNearbyNgoCounts(new Map());
+      }
     } catch (err) {
       setActionError(err.message || 'Could not load your surplus listings and requests.');
     } finally {
@@ -154,6 +169,7 @@ export function ProviderDashboard() {
 
   const resetForm = useCallback(() => {
     setEditingListingId(null);
+    setLockedDistributionType(null);
     setEditingImageUrl('');
     setImageFile(null);
     setImagePreview((prev) => {
@@ -237,6 +253,7 @@ export function ProviderDashboard() {
       return;
     }
     resetForm();
+    setLockedDistributionType('community_care');
     setForm((prev) => ({
       ...prev,
       distribution_type: 'community_care',
@@ -404,6 +421,40 @@ export function ProviderDashboard() {
         <div className="mb-6 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{actionError}</span>
+        </div>
+      )}
+
+      {notifications.filter((n) => !n.is_read).length > 0 && (
+        <div className="mb-5 space-y-2">
+          {notifications
+            .filter((n) => !n.is_read)
+            .slice(0, 3)
+            .map((notif) => (
+              <div
+                key={notif.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                <div className="flex items-start gap-2.5">
+                  <Bell className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                  <div>
+                    <p className="font-bold">{notif.title}</p>
+                    <p className="mt-0.5 opacity-90">{notif.message}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await dataService.markNotificationRead(notif.id);
+                    setNotifications((prev) =>
+                      prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
+                    );
+                  }}
+                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  {t('common.dismiss')}
+                </button>
+              </div>
+            ))}
         </div>
       )}
 
@@ -610,10 +661,12 @@ export function ProviderDashboard() {
                   </label>
 
                   <label
-                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${
-                      form.distribution_type === 'open_to_all'
-                        ? 'border-forest-600 bg-forest-50 text-forest-950 ring-1 ring-forest-600 dark:bg-forest-950/40 dark:text-forest-100'
-                        : 'border-slate-200 bg-white text-charcoal hover:border-forest-400 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-200'
+                    className={`flex items-start gap-3 rounded-xl border p-3.5 transition ${
+                      lockedDistributionType === 'community_care'
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-100/80 text-slate-400 opacity-65 dark:border-slate-800 dark:bg-slate-900/30 dark:text-slate-500'
+                        : form.distribution_type === 'open_to_all'
+                        ? 'cursor-pointer border-forest-600 bg-forest-50 text-forest-950 ring-1 ring-forest-600 dark:bg-forest-950/40 dark:text-forest-100'
+                        : 'cursor-pointer border-slate-200 bg-white text-charcoal hover:border-forest-400 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-200'
                     }`}
                   >
                     <input
@@ -621,9 +674,10 @@ export function ProviderDashboard() {
                       name="distribution_type"
                       value="open_to_all"
                       required
-                      disabled={Boolean(editingListingId)}
+                      disabled={Boolean(editingListingId) || lockedDistributionType === 'community_care'}
                       checked={form.distribution_type === 'open_to_all'}
                       onChange={(e) => {
+                        if (lockedDistributionType === 'community_care') return;
                         setForm({ ...form, distribution_type: e.target.value });
                         setFormError('');
                       }}
@@ -631,11 +685,17 @@ export function ProviderDashboard() {
                     />
                     <div className="space-y-0.5">
                       <span className="flex items-center gap-1.5 text-sm font-bold">
-                        <Globe className="h-4 w-4 text-forest-600" />
+                        {lockedDistributionType === 'community_care' ? (
+                          <Lock className="h-4 w-4 text-slate-400" />
+                        ) : (
+                          <Globe className="h-4 w-4 text-forest-600" />
+                        )}
                         {t('community.optionOpenToAll')}
                       </span>
                       <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                        {t('community.optionOpenToAllDesc')}
+                        {lockedDistributionType === 'community_care'
+                          ? t('community.lockedForCommunityHelp')
+                          : t('community.optionOpenToAllDesc')}
                       </p>
                     </div>
                   </label>
@@ -1144,6 +1204,12 @@ export function ProviderDashboard() {
           <div className="mt-4 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {visibleListings.map((item) => {
               const urgency = getUrgencyMeta(item.expires_at, t);
+              const nearbyCount = nearbyNgoCounts.get(item.id);
+              const activeReq = requests.find(
+                (r) =>
+                  r.listing_id === item.id &&
+                  ['pending', 'approved', 'in_transit'].includes(r.status)
+              );
               return (
                 <div key={item.id} className="card flex flex-col overflow-hidden">
                   <div className="relative">
@@ -1197,6 +1263,21 @@ export function ProviderDashboard() {
                       <MapPin className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{item.pickup_address}</span>
                     </div>
+                    {(item.distribution_type || 'open_to_all') === 'open_to_all' &&
+                      nearbyCount !== undefined && (
+                        <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 dark:text-sky-400">
+                          <Users className="h-3 w-3" />
+                          {t('provider.nearbyEligibleNgos', { count: nearbyCount })}
+                        </p>
+                      )}
+                    {activeReq && (
+                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+                        <Lock className="h-3 w-3 shrink-0" />
+                        {t('provider.lockedByNgo', {
+                          ngo: activeReq.ngo?.organization_name || activeReq.ngo?.full_name || 'NGO',
+                        })}
+                      </p>
+                    )}
 
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                       <div className="flex flex-wrap items-center gap-3">

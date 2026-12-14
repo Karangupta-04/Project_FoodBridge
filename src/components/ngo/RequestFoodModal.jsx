@@ -33,6 +33,14 @@ export function RequestFoodModal({ listing, onClose, onSubmitted }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    if (profile?.role === 'ngo' && (distanceKm === null || distanceKm > 10.0)) {
+      setError(
+        distanceKm === null
+          ? 'Please set a valid NGO location in your profile before requesting food.'
+          : `This surplus batch is ${distanceKm} km away, outside the 10 km NGO radius.`
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       await dataService.createRequest({

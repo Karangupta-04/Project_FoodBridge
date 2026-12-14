@@ -2911,5 +2911,18 @@ create table if not exists public.community_food_allocations (
 alter table public.food_requests
   add column if not exists community_allocation_id uuid references public.community_food_allocations(id) on delete set null;
 
+alter table public.notifications
+  add column if not exists listing_id uuid references public.food_listings(id) on delete cascade,
+  add column if not exists distance_km numeric(6, 2),
+  add column if not exists priority_rank integer;
+
+create unique index if not exists uq_food_requests_one_active_per_listing
+  on public.food_requests(listing_id)
+  where status in ('pending', 'approved', 'in_transit');
+
+create unique index if not exists uq_notifications_rider_listing
+  on public.notifications(recipient_id, listing_id)
+  where type = 'nearby_surplus_priority' and listing_id is not null;
+
 -- Refresh PostgREST schema cache
 notify pgrst, 'reload schema';
