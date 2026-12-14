@@ -5,35 +5,35 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    color: #202A26;
-    background-color: #F8FAF7;
+    color: #141917;
+    background-color: #F3F0EA;
   }
 
   html.dark {
-    color: #ECF2EE;
-    background-color: #0D1512;
+    color: #EDE9E0;
+    background-color: #0B1411;
   }
 
   body {
-    font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', Inter, system-ui, -apple-system, sans-serif;
   }
 }
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-forest-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-forest-700 focus:outline-none focus:ring-2 focus:ring-forest-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus:ring-offset-[#0D1512];
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-forest-600 px-4 py-2.5 text-sm font-semibold text-[#FAF8F4] shadow-sm transition-all duration-150 hover:bg-forest-700 focus:outline-none focus:ring-2 focus:ring-forest-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-forest-500 dark:hover:bg-forest-400 dark:focus:ring-offset-[#0B1411];
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-charcoal shadow-sm transition-all duration-150 hover:border-forest-300 hover:bg-forest-50/50 focus:outline-none focus:ring-2 focus:ring-forest-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-[#16221D] dark:text-slate-100 dark:hover:border-forest-500 dark:hover:bg-[#1D2D26] dark:focus:ring-offset-[#0D1512];
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDD7CB] bg-[#FAF8F4] px-4 py-2.5 text-sm font-semibold text-charcoal shadow-sm transition-all duration-150 hover:border-forest-400 hover:bg-forest-50 focus:outline-none focus:ring-2 focus:ring-forest-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#243B32] dark:bg-[#13221D] dark:text-[#EDE9E0] dark:hover:border-forest-400 dark:hover:bg-[#1A2F28] dark:focus:ring-offset-[#0B1411];
   }
 
   .card {
-    @apply rounded-2xl border border-slate-200/80 bg-white shadow-card dark:border-slate-800 dark:bg-[#15201B];
+    @apply rounded-2xl border border-[#E4DFD6] bg-[#FAF8F4] shadow-card dark:border-[#21382F] dark:bg-[#13221D];
   }
 
   .input-field {
-    @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-charcoal placeholder:text-slate-400 transition-colors focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/15 dark:border-slate-700 dark:bg-[#101A16] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-forest-400;
+    @apply w-full rounded-xl border border-[#DDD7CB] bg-white px-3.5 py-2.5 text-sm text-charcoal placeholder:text-slate-400 transition-colors focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/15 dark:border-[#243B32] dark:bg-[#0E1A16] dark:text-[#EDE9E0] dark:placeholder:text-slate-500 dark:focus:border-forest-400;
   }
 
   .fb-fade-up {
@@ -60,41 +60,41 @@
 
 /* Global dark mode surface & typography harmony */
 html.dark .bg-white {
-  background-color: #15201B;
+  background-color: #13221D;
 }
 
 html.dark .bg-white\/95 {
-  background-color: rgba(21, 32, 27, 0.95);
+  background-color: rgba(19, 34, 29, 0.95);
 }
 
 html.dark .bg-canvas {
-  background-color: #0D1512;
+  background-color: #0B1411;
 }
 
 html.dark .text-charcoal {
-  color: #ECF2EE;
+  color: #EDE9E0;
 }
 
 html.dark .text-slate-600 {
-  color: #B4C2BA;
+  color: #B6C3BC;
 }
 
 html.dark .text-slate-500 {
-  color: #93A59B;
+  color: #93A49B;
 }
 
 html.dark .border-slate-200,
 html.dark .border-slate-200\/80 {
-  border-color: #24352E;
+  border-color: #21382F;
 }
 
 html.dark .border-slate-100 {
-  border-color: #1E2D27;
+  border-color: #1A2D26;
 }
 
 html.dark .hover\:bg-slate-50:hover,
 html.dark .hover\:bg-slate-100:hover {
-  background-color: #1D2C25;
+  background-color: #1A2F27;
 }
 
 /* Leaflet map refinements */

@@ -111,40 +111,40 @@ export function LandingPage() {
   ];
 
   return (
-    <div className="bg-white pb-16 dark:bg-[#0D1512]">
-      {/* Compact Dark-Green Hero with Centered Copy + 3-Column Horizontal Cards */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#173D30] via-[#102E25] to-[#173D30] pb-10 pt-8 sm:pb-12 sm:pt-10">
+    <div className="bg-canvas pb-16 dark:bg-[#0B1411]">
+      {/* Compact Botanical Pine Hero with Centered Copy + 3-Column Horizontal Cards */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#1F4437] via-[#254D3F] to-[#173429] pb-10 pt-8 sm:pb-12 sm:pt-10">
         {/* Subtle Fernwood-style dot-matrix texture */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-35"
           style={{
-            backgroundImage: 'radial-gradient(rgba(240, 235, 221, 0.22) 1px, transparent 1px)',
+            backgroundImage: 'radial-gradient(rgba(234, 229, 219, 0.24) 1px, transparent 1px)',
             backgroundSize: '20px 20px',
           }}
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white/15 to-transparent dark:from-[#0D1512]/50"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#F3F0EA]/25 to-transparent dark:from-[#0B1411]/60"
         />
 
         <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           {/* Centered Hero Header */}
           <div className="fb-fade-up mx-auto max-w-3xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#426D59]/60 bg-[#102E25]/80 px-3.5 py-1 text-[11px] font-semibold text-[#E8E3D5]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#3B9B70]" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#88AE9D]/40 bg-[#173429]/80 px-3.5 py-1 text-[11px] font-semibold text-[#EAE5DB]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#88AE9D]" />
               {t('landing.badge')}
             </div>
 
-            <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-[#F0EBDD] sm:text-5xl">
+            <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-[#EAE5DB] sm:text-5xl">
               {t('landing.heroTitleStart')}
               <br />
-              <span className="text-[#7BC3A4]">{t('landing.heroTitleHighlight')}</span>
+              <span className="text-[#B5CBC0]">{t('landing.heroTitleHighlight')}</span>
               <br />
               {t('landing.heroTitleEnd')}
             </h1>
 
-            <p className="mx-auto mt-3.5 max-w-2xl text-sm leading-relaxed text-[#E8E3D5]/90 sm:text-base">
+            <p className="mx-auto mt-3.5 max-w-2xl text-sm leading-relaxed text-[#EAE5DB]/85 sm:text-base">
               {t('landing.heroSubtitle')}
             </p>
 
