@@ -64,7 +64,7 @@ export function NgoDashboard() {
     try {
       const [myReqs, available, notifs] = await Promise.all([
         dataService.listRequests({ ngoId: profile.id }),
-        dataService.listListings({ includeAll: false }),
+        dataService.listListings({ includeAll: false, ngoProfile: profile }),
         dataService.listNotifications(profile.id),
       ]);
       setRequests(myReqs);
@@ -722,7 +722,10 @@ export function NgoDashboard() {
       {selectedListing && (
         <RequestFoodModal
           listing={selectedListing}
-          onClose={() => setSelectedListing(null)}
+          onClose={() => {
+            setSelectedListing(null);
+            loadData();
+          }}
           onSubmitted={() => {
             setSelectedListing(null);
             setTab('requests');

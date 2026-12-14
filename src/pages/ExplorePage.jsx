@@ -59,7 +59,10 @@ export function ExplorePage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const rows = await dataService.listListings({ includeAll: false });
+      const rows = await dataService.listListings({
+        includeAll: false,
+        ngoProfile: profile?.role === 'ngo' ? profile : null,
+      });
       setListings(rows);
     } finally {
       setLoading(false);
@@ -68,7 +71,7 @@ export function ExplorePage() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [profile?.id, profile?.role, profile?.latitude, profile?.longitude]);
 
   const referenceLocation = useMemo(() => {
     if (overrideLocation && isValidCoordinates(overrideLocation.latitude, overrideLocation.longitude)) {

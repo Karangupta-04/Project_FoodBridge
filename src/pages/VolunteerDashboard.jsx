@@ -12,6 +12,8 @@ import {
   AlertCircle,
   ShieldAlert,
   Camera,
+  Bell,
+  Sparkles,
   Award,
   ExternalLink as ExternalIcon,
 } from 'lucide-react';
@@ -43,6 +45,8 @@ export function VolunteerDashboard() {
   const { t } = useLanguage();
   const location = useLocation();
   const [tasks, setTasks] = useState([]);
+  const [priorityListings, setPriorityListings] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
   const [deliveryNotes, setDeliveryNotes] = useState({});
   const [loading, setLoading] = useState(true);
@@ -62,8 +66,14 @@ export function VolunteerDashboard() {
     setLoading(true);
     setActionError('');
     try {
-      const rows = await dataService.listDeliveries();
+      const [rows, pListings, notifs] = await Promise.all([
+        dataService.listDeliveries(),
+        profile ? dataService.getRiderPriorityListings(profile) : Promise.resolve([]),
+        profile ? dataService.listNotifications(profile.id) : Promise.resolve([]),
+      ]);
       setTasks(rows);
+      setPriorityListings(pListings || []);
+      setNotifications(notifs || []);
       setSelectedTask((prev) => {
         if (prev) {
           const updated = rows.find((r) => r.id === prev.id);
@@ -206,6 +216,40 @@ export function VolunteerDashboard() {
         </div>
       )}
 
+      {notifications.filter((n) => !n.is_read).length > 0 && (
+        <div className="mb-5 space-y-2">
+          {notifications
+            .filter((n) => !n.is_read)
+            .slice(0, 3)
+            .map((notif) => (
+              <div
+                key={notif.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-200"
+              >
+                <div className="flex items-start gap-2.5">
+                  <Bell className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                  <div>
+                    <p className="font-bold">{notif.title}</p>
+                    <p className="mt-0.5 opacity-90">{notif.message}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await dataService.markNotificationRead(notif.id);
+                    setNotifications((prev) =>
+                      prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
+                    );
+                  }}
+                  className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+                >
+                  {t('common.dismiss')}
+                </button>
+              </div>
+            ))}
+        </div>
+      )}
+
       <div>
         <p className="text-base font-extrabold uppercase tracking-wide text-forest-600 dark:text-forest-400 sm:text-lg md:text-xl">
           {t('volunteer.hubLabel')}
@@ -242,6 +286,79 @@ export function VolunteerDashboard() {
           icon={PackageCheck}
         />
       </div>
+
+      <CommunityHelpSection
+        mode="volunteer"
+        profile={profile}
+        onDataChanged={loadData}
+      />
+
+      <CollapsibleSection
+        className="mt-6"
+        title={t('volunteer.priorityOpportunitiesTitle')}
+        subtitle={t('volunteer.priorityOpportunitiesSubtitle')}
+        icon={Sparkles}
+        badge={priorityListings.length}
+        defaultOpen={priorityListings.length > 0}
+      >
+        {priorityListings.length === 0 ? (
+          <p className="text-xs text-slate-500">{t('volunteer.noPriorityOpportunities')}</p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {priorityListings.map((item) => {
+              const isTop = item.priority_rank === 1;
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-xl border p-4 transition ${
+                    isTop
+                      ? 'border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500 dark:bg-emerald-950/30'
+                      : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                          isTop
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-100 text-charcoal dark:bg-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        {t('volunteer.priorityRank', { rank: item.priority_rank })}
+                      </span>
+                      {item.distribution_type === 'community_care' && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                          {t('community.optionCommunityCare')}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs font-bold text-forest-700 dark:text-forest-400">
+                      {item.distance_km} km
+                    </span>
+                  </div>
+                  <h3 className="mt-2 text-sm font-bold text-charcoal dark:text-white">
+                    {item.title}
+                  </h3>
+                  <p className="mt-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {item.provider_name} &middot; {t('common.servingsCount', { count: item.servings_estimate })}
+                  </p>
+                  <p className="mt-1 flex items-start gap-1 text-[11px] text-slate-500">
+                    <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-forest-600" />
+                    <span>{item.pickup_address}</span>
+                  </p>
+                  <div className="mt-2 flex items-center justify-between text-[11px]">
+                    <StatusBadge status={item.status} />
+                    <span className="text-amber-700 font-semibold">
+                      {getUrgencyMeta(item.expires_at, t).timeLeftText}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </CollapsibleSection>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-12">
         {/* Missions Column */}

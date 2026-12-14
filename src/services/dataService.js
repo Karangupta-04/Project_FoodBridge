@@ -15,6 +15,7 @@ import {
   DEMO_NOTIFICATIONS,
 } from '../data/demoSeed';
 import {
+  calculateDistanceKm,
   compressImageToDataUrl,
   isValidCoordinates,
   getProfileCapabilities,
@@ -652,23 +653,60 @@ export const dataService = {
     return compressImageToDataUrl(file, 720);
   },
 
-  async listListings({ includeAll = true } = {}) {
+  async listListings({ includeAll = true, ngoProfile = null } = {}) {
     if (isSupabaseConfigured) {
       let query = supabase
         .from('food_listings')
         .select('*')
         .order('created_at', { ascending: false });
       if (!includeAll) {
+        query = query
+          .eq('status', 'available')
+          .eq('distribution_type', 'open_to_all');
         query = query.in('status', ['available', 'requested']);
       }
       const { data, error } = await query;
       if (error) throw formatListingPermissionError(error);
-      return enrichSupabaseListingsWithProviders(data || []);
+      let enriched = await enrichSupabaseListingsWithProviders(data || []);
+      if (!includeAll && ngoProfile?.role === 'ngo') {
+        if (!isValidCoordinates(ngoProfile.latitude, ngoProfile.longitude)) {
+          return [];
+        }
+        enriched = enriched.filter((l) => {
+          const dist = calculateDistanceKm(
+            l.latitude,
+            l.longitude,
+            ngoProfile.latitude,
+            ngoProfile.longitude
+          );
+          return dist !== null && dist <= 10.0;
+        });
+      }
+      return enriched;
     }
 
     const db = loadDemoDb();
     let rows = db.listings.map((l) => enrichListing(l, db.profiles));
     if (!includeAll) {
+      rows = rows.filter(
+        (l) =>
+          l.status === 'available' &&
+          (l.distribution_type || 'open_to_all') === 'open_to_all'
+      );
+      if (ngoProfile?.role === 'ngo') {
+        if (!isValidCoordinates(ngoProfile.latitude, ngoProfile.longitude)) {
+          return [];
+        }
+        rows = rows.filter((l) => {
+          const dist = calculateDistanceKm(
+            l.latitude,
+            l.longitude,
+            ngoProfile.latitude,
+            ngoProfile.longitude
+          );
+          return dist !== null && dist <= 10.0;
+        });
+      }
       rows = rows.filter((l) => ['available', 'requested'].includes(l.status));
     }
     return rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -743,6 +781,67 @@ export const dataService = {
       created_at: new Date().toISOString(),
     };
     db.listings.unshift(newListing);
+
+    if (distributionType === 'community_care' && communityAllocations.length > 0) {
+      this._applyDemoCommunityAllocations(db, newListing, communityAllocations, actorProfile);
+    }
+
+    // Generate distance-based priority notifications for eligible Riding Saviours in Demo Mode
+    const riders = (db.profiles || []).filter(
+      (p) =>
+        p.id !== actorProfile.id &&
+        p.verification_status !== 'rejected' &&
+        hasCapability(p, 'volunteer') &&
+        isValidCoordinates(p.latitude, p.longitude)
+    );
+    db.notifications = db.notifications || [];
+    const nowIso = new Date().toISOString();
+    for (const rider of riders) {
+      const alreadyNotified = db.notifications.some(
+        (n) =>
+          n.recipient_id === rider.id &&
+          n.listing_id === newListing.id &&
+          n.type === 'nearby_surplus_priority'
+      );
+      if (alreadyNotified) continue;
+      const dist = calculateDistanceKm(
+        newListing.latitude,
+        newListing.longitude,
+        rider.latitude,
+        rider.longitude
+      );
+      if (dist === null) continue;
+      const newTier = distributionType === 'community_care' ? 0 : 1;
+      const activeCountCloser = db.listings.filter((l) => {
+        if (l.id === newListing.id) return false;
+        if (!['available', 'requested', 'reserved'].includes(l.status)) return false;
+        if (new Date(l.expires_at).getTime() <= Date.now()) return false;
+        if (l.provider_id === rider.id) return false;
+        const lTier = (l.distribution_type || 'open_to_all') === 'community_care' ? 0 : 1;
+        if (lTier < newTier) return true;
+        if (lTier > newTier) return false;
+        const d = calculateDistanceKm(l.latitude, l.longitude, rider.latitude, rider.longitude);
+        if (d === null) return false;
+        return d < dist || (d === dist && new Date(l.created_at) < new Date(newListing.created_at));
+      }).length;
+      const priority = activeCountCloser + 1;
+      db.notifications.unshift({
+        id: uid('notif'),
+        recipient_id: rider.id,
+        listing_id: newListing.id,
+        type: 'nearby_surplus_priority',
+        distance_km: dist,
+        priority_rank: priority,
+        title:
+          distributionType === 'community_care'
+            ? `Community Help Priority #${priority} (${dist} km)`
+            : `Priority #${priority} Pickup (${dist} km)`,
+        message: `${actorProfile.organization_name || actorProfile.full_name} posted "${newListing.title}" (${newListing.servings_estimate} servings) at ${newListing.pickup_address} — ${dist} km away.`,
+        is_read: false,
+        created_at: nowIso,
+      });
+    }
+
     db.logs.unshift({
       id: uid('log'),
       actor_id: actorProfile.id,
@@ -979,49 +1078,60 @@ export const dataService = {
   },
 
   async createRequest({ listing, ngoProfile, requested_servings, delivery_preference, ngo_notes }) {
+    if (ngoProfile?.role !== 'ngo') {
+      throw new Error('Only NGO accounts can request surplus food batches.');
+    }
     if (ngoProfile?.verification_status !== 'verified') {
       throw new Error('Your NGO must be verified by an administrator before requesting food.');
     }
+    if (!isValidCoordinates(ngoProfile.latitude, ngoProfile.longitude)) {
+      throw new Error('Please set a valid NGO location in your profile before requesting food.');
+    }
 
     if (isSupabaseConfigured) {
-      const { data, error } = await supabase
-        .from('food_requests')
-        .insert({
-          listing_id: listing.id,
-          ngo_id: ngoProfile.id,
-          requested_servings,
-          delivery_preference,
-          ngo_notes,
-          status: 'pending',
-        })
-        .select()
-        .single();
-      if (error) throw error;
-
-      if (listing.status === 'available') {
-        await supabase
-          .from('food_listings')
-          .update({ status: 'requested' })
-          .eq('id', listing.id);
-      }
-
-      await supabase.from('activity_logs').insert({
-        actor_id: ngoProfile.id,
-        action: 'request_created',
-        entity_type: 'food_request',
-        entity_id: data.id,
-        summary: `${ngoProfile.organization_name} requested ${requested_servings} servings of "${listing.title}".`,
+      const { data, error } = await supabase.rpc('request_food_batch', {
+        p_listing_id: listing.id,
+        p_requested_servings: Number(requested_servings),
+        p_delivery_preference: delivery_preference || 'volunteer',
+        p_ngo_notes: ngo_notes || null,
       });
+      if (error) throw error;
       return data;
     }
 
     const db = loadDemoDb();
-    const existingPending = db.requests.find(
-      (r) => r.listing_id === listing.id && r.ngo_id === ngoProfile.id && r.status === 'pending'
-    );
-    if (existingPending) {
-      throw new Error('You already have a pending request for this listing.');
+    const listingIdx = db.listings.findIndex((l) => l.id === listing.id);
+    if (listingIdx === -1) {
+      throw new Error('Surplus food batch not found.');
     }
+    const targetListing = db.listings[listingIdx];
+    if (targetListing.status !== 'available') {
+      throw new Error('This surplus batch has already been requested and is no longer available.');
+    }
+    if ((targetListing.distribution_type || 'open_to_all') !== 'open_to_all') {
+      throw new Error('This batch is reserved for Community Care.');
+    }
+    if (new Date(targetListing.expires_at).getTime() <= Date.now()) {
+      throw new Error('This surplus batch has expired and is no longer available.');
+    }
+    const dist = calculateDistanceKm(
+      targetListing.latitude,
+      targetListing.longitude,
+      ngoProfile.latitude,
+      ngoProfile.longitude
+    );
+    if (dist === null || dist > 10.0) {
+      throw new Error('This surplus batch is outside your 10 km service radius.');
+    }
+
+    const hasActiveReq = db.requests.some(
+      (r) => r.listing_id === listing.id && ['pending', 'approved', 'in_transit'].includes(r.status)
+    );
+    if (hasActiveReq) {
+      throw new Error('This surplus batch has already been requested and is no longer available.');
+    }
+
+    const now = new Date().toISOString();
     const newReq = {
       id: uid('demo-req'),
       listing_id: listing.id,
@@ -1031,24 +1141,202 @@ export const dataService = {
       status: 'pending',
       ngo_notes: ngo_notes || '',
       provider_response_note: null,
-      created_at: new Date().toISOString(),
+      created_at: now,
     };
     db.requests.unshift(newReq);
-    const listingIdx = db.listings.findIndex((l) => l.id === listing.id);
-    if (listingIdx !== -1 && db.listings[listingIdx].status === 'available') {
-      db.listings[listingIdx].status = 'requested';
-    }
+    db.listings[listingIdx] = { ...targetListing, status: 'requested', updated_at: now };
+
+    db.notifications = db.notifications || [];
+    db.notifications.unshift({
+      id: uid('notif'),
+      recipient_id: targetListing.provider_id,
+      listing_id: targetListing.id,
+      distance_km: dist,
+      type: 'ngo_request_received',
+      title: 'New NGO Food Request',
+      message: `${ngoProfile.organization_name || ngoProfile.full_name} (${dist} km away) requested ${requested_servings} servings of "${targetListing.title}". Batch is now locked.`,
+      is_read: false,
+      created_at: now,
+    });
+
     db.logs.unshift({
       id: uid('log'),
       actor_id: ngoProfile.id,
       action: 'request_created',
       entity_type: 'food_request',
       entity_id: newReq.id,
-      summary: `${ngoProfile.organization_name} requested ${requested_servings} servings of "${listing.title}".`,
-      created_at: new Date().toISOString(),
+      summary: `${ngoProfile.organization_name} requested ${requested_servings} servings of "${listing.title}" (${dist} km away). Batch locked.`,
+      created_at: now,
     });
     saveDemoDb(db);
     return enrichRequest(newReq, db);
+  },
+
+  async cancelRequest(requestId, actorProfile) {
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('cancel_food_request', {
+        p_request_id: requestId,
+      });
+      if (error) throw error;
+      return data;
+    }
+
+    const db = loadDemoDb();
+    const idx = db.requests.findIndex((r) => r.id === requestId);
+    if (idx === -1) throw new Error('Request not found.');
+    const req = db.requests[idx];
+    if (req.ngo_id !== actorProfile?.id && actorProfile?.role !== 'admin') {
+      throw new Error('Only the requesting NGO can cancel this request.');
+    }
+    if (req.status !== 'pending') {
+      throw new Error('Only pending requests can be cancelled.');
+    }
+    const now = new Date().toISOString();
+    db.requests[idx] = { ...req, status: 'cancelled', updated_at: now };
+
+    const listingIdx = db.listings.findIndex((l) => l.id === req.listing_id);
+    if (listingIdx !== -1) {
+      const l = db.listings[listingIdx];
+      const otherActive = db.requests.some(
+        (r) =>
+          r.listing_id === l.id &&
+          r.id !== req.id &&
+          ['pending', 'approved', 'in_transit'].includes(r.status)
+      );
+      if (
+        !otherActive &&
+        l.status === 'requested' &&
+        new Date(l.expires_at).getTime() > Date.now()
+      ) {
+        db.listings[listingIdx] = { ...l, status: 'available', updated_at: now };
+      }
+    }
+    saveDemoDb(db);
+    return db.requests[idx];
+  },
+
+  async getProviderNearbyNgoCounts(listingIds = []) {
+    if (!listingIds.length) return new Map();
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('get_provider_nearby_ngo_counts', {
+        p_listing_ids: listingIds,
+      });
+      if (error) return new Map();
+      return new Map((data || []).map((row) => [row.listing_id, row.nearby_ngo_count]));
+    }
+
+    const db = loadDemoDb();
+    const ngos = (db.profiles || []).filter(
+      (p) =>
+        p.role === 'ngo' &&
+        p.verification_status === 'verified' &&
+        isValidCoordinates(p.latitude, p.longitude)
+    );
+    const map = new Map();
+    for (const id of listingIds) {
+      const listing = db.listings.find((l) => l.id === id);
+      if (!listing || !isValidCoordinates(listing.latitude, listing.longitude)) {
+        map.set(id, 0);
+        continue;
+      }
+      const count = ngos.filter((ngo) => {
+        const d = calculateDistanceKm(listing.latitude, listing.longitude, ngo.latitude, ngo.longitude);
+        return d !== null && d <= 10.0;
+      }).length;
+      map.set(id, count);
+    }
+    return map;
+  },
+
+  async getRiderPriorityListings(riderProfile) {
+    if (!hasCapability(riderProfile, 'volunteer')) return [];
+    if (!isValidCoordinates(riderProfile?.latitude, riderProfile?.longitude)) return [];
+
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.rpc('get_rider_priority_listings');
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return data;
+      }
+
+      // Reliable fallback using community_food_allocations + food_listings
+      // so Instant Community Help priorities always show even before RPC reload
+      const allocs = await this.listCommunityAllocations();
+      const seenListingIds = new Set();
+      const items = [];
+      for (const a of allocs) {
+        if (a.allocation_status !== 'allocated') continue;
+        const l = a.listing;
+        if (!l || seenListingIds.has(l.id)) continue;
+        if (new Date(l.expires_at).getTime() <= Date.now()) continue;
+        const dist = calculateDistanceKm(
+          l.latitude,
+          l.longitude,
+          riderProfile.latitude,
+          riderProfile.longitude
+        );
+        if (dist === null) continue;
+        seenListingIds.add(l.id);
+        items.push({
+          ...l,
+          distribution_type: 'community_care',
+          provider_name: a.provider?.organization_name || a.provider?.full_name || 'Food Provider',
+          report_code: a.report?.report_code || null,
+          allocation_id: a.id,
+          distance_km: dist,
+        });
+      }
+      items.sort((a, b) => {
+        if (a.distance_km !== b.distance_km) return a.distance_km - b.distance_km;
+        return new Date(a.created_at) - new Date(b.created_at);
+      });
+      return items.map((item, idx) => ({ ...item, priority_rank: idx + 1 }));
+    }
+
+    const db = loadDemoDb();
+    const active = db.listings
+      .filter((l) => {
+        if (new Date(l.expires_at).getTime() <= Date.now()) return false;
+        if ((l.distribution_type || 'open_to_all') !== 'community_care') return false;
+        return (
+          ['available', 'reserved', 'in_transit'].includes(l.status) &&
+          (db.communityAllocations || []).some(
+            (a) => a.food_listing_id === l.id && a.allocation_status === 'allocated'
+          )
+        );
+      })
+      .map((l) => {
+        const provider = db.profiles.find((p) => p.id === l.provider_id) || null;
+        const alloc = (db.communityAllocations || []).find(
+          (a) => a.food_listing_id === l.id && a.allocation_status === 'allocated'
+        );
+        const report = alloc
+          ? (db.communityReports || []).find((r) => r.id === alloc.community_report_id)
+          : null;
+        const distance_km = calculateDistanceKm(
+          l.latitude,
+          l.longitude,
+          riderProfile.latitude,
+          riderProfile.longitude
+        );
+        return {
+          ...l,
+          distribution_type: 'community_care',
+          provider_name: provider?.organization_name || provider?.full_name || 'Food Provider',
+          report_code: report?.report_code || null,
+          allocation_id: alloc?.id || null,
+          distance_km,
+        };
+      })
+      .filter((l) => l.distance_km !== null)
+      .sort((a, b) => {
+        if (a.distance_km !== b.distance_km) return a.distance_km - b.distance_km;
+        return new Date(a.created_at) - new Date(b.created_at);
+      });
+
+    return active.map((item, idx) => ({
+      ...item,
+      priority_rank: idx + 1,
+    }));
   },
 
   async respondToRequest({ request, decision, providerProfile, responseNote }) {
@@ -2365,6 +2653,11 @@ export const dataService = {
     if (isSupabaseConfigured) {
       const channel = supabase
         .channel(`foodbridge-delivery-sync-${Math.random().toString(36).slice(2, 8)}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'food_listings' },
+          () => onUpdate()
+        )
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'delivery_tasks' },
