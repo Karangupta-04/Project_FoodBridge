@@ -14,10 +14,17 @@ import {
   Camera,
   Bell,
   Sparkles,
+  Award,
+  ExternalLink as ExternalIcon,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
+import { JourneyProgressPanel } from '../components/journey/JourneyProgressPanel';
+import { ImpactTimeline } from '../components/journey/ImpactTimeline';
+import { SponsorshipOffersPanel } from '../components/recognition/SponsorshipOffersPanel';
+import { ThankYouNotesPanel } from '../components/recognition/ThankYouNotesPanel';
 import {
   calculateDistanceKm,
   formatDeliveryCode,
@@ -26,14 +33,12 @@ import {
   getUrgencyMeta,
 } from '../utils/formatters';
 import { StatCard, EmptyState } from '../components/common/StatCard';
-import { CollapsibleSection } from '../components/common/CollapsibleSection';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { VerificationBanner } from '../components/common/VerificationBanner';
 import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
 import { CameraCaptureModal } from '../components/common/CameraCaptureModal';
 import { DeliveryVerificationCard } from '../components/common/DeliveryVerificationCard';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
-import { CommunityHelpSection } from '../components/community/CommunityHelpSection';
 
 export function VolunteerDashboard() {
   const { profile } = useAuth();
@@ -48,6 +53,7 @@ export function VolunteerDashboard() {
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState('');
   const [handoverTask, setHandoverTask] = useState(null);
+  const [myCertificates, setMyCertificates] = useState([]);
 
   useEffect(() => {
     if (!location.hash) return;
@@ -97,6 +103,22 @@ export function VolunteerDashboard() {
     });
     return unsubscribe;
   }, [loadData]);
+
+  useEffect(() => {
+    let active = true;
+    if (!profile?.id) return;
+    dataService
+      .listMyCertificates(profile.id)
+      .then((certs) => {
+        if (active) setMyCertificates((certs || []).filter((c) => c.volunteer_id === profile.id));
+      })
+      .catch(() => {
+        if (active) setMyCertificates([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [profile?.id]);
 
   const handleClaim = async (taskId) => {
     setActionError('');
@@ -340,20 +362,18 @@ export function VolunteerDashboard() {
 
       <div className="mt-8 grid gap-6 lg:grid-cols-12">
         {/* Missions Column */}
-        <div className="space-y-4 lg:col-span-7">
+        <div className="space-y-8 lg:col-span-7">
           {/* Active Runs */}
-          <CollapsibleSection
-            title={t('volunteer.myActiveHeading', { count: myActive.length })}
-            icon={Truck}
-            badge={myActive.length}
-            defaultOpen={myActive.length > 0}
-          >
+          <section>
+            <h2 className="text-lg font-extrabold text-charcoal">
+              {t('volunteer.myActiveHeading', { count: myActive.length })}
+            </h2>
             {myActive.length === 0 ? (
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 text-xs text-slate-500">
+              <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-500">
                 {t('volunteer.noActiveRuns')}
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="mt-3 space-y-4">
                 {myActive.map((task) => {
                   const dist = calculateDistanceKm(
                     task.listing?.latitude || task.provider?.latitude,
@@ -498,16 +518,13 @@ export function VolunteerDashboard() {
                 })}
               </div>
             )}
-          </CollapsibleSection>
+          </section>
 
           {/* Open Missions */}
-          <CollapsibleSection
-            id="available-deliveries"
-            title={t('volunteer.availableMissionsHeading', { count: eligibleOpenMissions.length })}
-            icon={Clock}
-            badge={eligibleOpenMissions.length}
-            defaultOpen={false}
-          >
+          <section id="available-deliveries" className="scroll-mt-24">
+            <h2 className="text-lg font-extrabold text-charcoal">
+              {t('volunteer.availableMissionsHeading', { count: eligibleOpenMissions.length })}
+            </h2>
 
             {loading ? (
               <div className="mt-3 card h-40 animate-pulse bg-slate-100" />
@@ -604,22 +621,19 @@ export function VolunteerDashboard() {
                 })}
               </div>
             )}
-          </CollapsibleSection>
+          </section>
 
           {/* Completed Runs */}
-          <CollapsibleSection
-            id="delivery-history"
-            title={t('volunteer.deliveryHistoryHeading', { count: myCompleted.length })}
-            icon={PackageCheck}
-            badge={myCompleted.length}
-            defaultOpen={false}
-          >
+          <section id="delivery-history" className="scroll-mt-24">
+            <h2 className="text-lg font-extrabold text-charcoal">
+              {t('volunteer.deliveryHistoryHeading', { count: myCompleted.length })}
+            </h2>
             {myCompleted.length === 0 ? (
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 text-xs text-slate-500">
+              <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-500">
                 {t('volunteer.deliveryHistoryEmpty')}
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="mt-3 space-y-3">
                 {myCompleted.map((task) => (
                   <div
                     key={task.id}
@@ -652,7 +666,7 @@ export function VolunteerDashboard() {
                 ))}
               </div>
             )}
-          </CollapsibleSection>
+          </section>
         </div>
 
         {/* Sticky Route Map Column */}
@@ -727,6 +741,57 @@ export function VolunteerDashboard() {
         onClose={() => setHandoverTask(null)}
         onSubmit={handleSubmitHandoverProof}
       />
+
+      {/* Food Rescue Journey & Riding Savior Recognition (isolated) */}
+      <div className="mt-8 space-y-6">
+        <JourneyProgressPanel profile={profile} role="volunteer" />
+
+        <section className="card p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <Award className="h-4 w-4 text-forest-600 dark:text-forest-400" aria-hidden="true" />
+            <h3 className="text-base font-extrabold text-charcoal dark:text-slate-100">
+              {t('recognition.myCertificatesTitle')}
+            </h3>
+          </div>
+          {myCertificates.length === 0 ? (
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {t('recognition.myCertificatesEmpty')}
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {myCertificates.map((cert) => (
+                <div
+                  key={cert.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-canvas p-3.5 dark:border-slate-800 dark:bg-[#111C17]"
+                >
+                  <div>
+                    <p className="text-xs font-extrabold text-charcoal dark:text-slate-100">
+                      {cert.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      {cert.issuingNgoName} &middot; {cert.certificate_code}
+                    </p>
+                  </div>
+                  <Link
+                    to={`/certificates/${cert.certificate_code}`}
+                    className="btn-secondary text-xs"
+                  >
+                    {t('recognition.viewCertificate')}
+                    <ExternalIcon className="h-3 w-3" />
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <SponsorshipOffersPanel profile={profile} mode="volunteer" />
+          <ThankYouNotesPanel profile={profile} mode="volunteer" />
+        </div>
+
+        <ImpactTimeline profile={profile} />
+      </div>
     </div>
   );
 }
