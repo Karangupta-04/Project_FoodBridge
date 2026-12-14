@@ -20,7 +20,7 @@ export default function App() {
       <LanguageProvider>
         <AuthProvider>
           <BrowserRouter>
-          <div className="flex min-h-screen flex-col bg-canvas text-charcoal transition-colors duration-200 dark:bg-[#0D1512] dark:text-slate-100">
+          <div className="flex min-h-screen flex-col bg-canvas text-charcoal transition-colors duration-200 dark:bg-[#0B1411] dark:text-[#EDE9E0]">
             <Navbar />
           <main className="flex-1">
             <Routes>

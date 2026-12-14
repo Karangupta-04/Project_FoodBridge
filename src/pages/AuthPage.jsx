@@ -421,7 +421,7 @@ export function AuthPage() {
               <button
                 type="submit"
                 disabled={submitting || (isLiveBackend && !captchaToken)}
-                className="btn-primary w-full justify-center py-3"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#0D110F] px-5 py-3 text-sm font-semibold text-[#FAF8F4] shadow-sm transition hover:bg-forest-600 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-forest-500 dark:hover:bg-forest-400"
               >
                 {submitting
                   ? t('common.pleaseWait')
@@ -498,9 +498,9 @@ where email = 'your-admin@example.com';`}
             </div>
           )}
 
-          <div className="card bg-forest-900 p-6 text-white">
-            <h3 className="text-base font-bold">{t('auth.trustTitle')}</h3>
-            <ul className="mt-3 space-y-2.5 text-xs text-forest-100">
+          <div className="rounded-2xl border border-[#2C5546] bg-[#1F4437] p-6 text-[#FAF8F4] shadow-card">
+            <h3 className="text-base font-bold text-[#EAE5DB]">{t('auth.trustTitle')}</h3>
+            <ul className="mt-3 space-y-2.5 text-xs text-[#DAE5DF]">
               <li>{t('auth.trustBullet1')}</li>
               <li>{t('auth.trustBullet2')}</li>
               <li>{t('auth.trustBullet3')}</li>
