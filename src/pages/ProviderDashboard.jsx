@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import {
   Plus,
   Package,
@@ -15,18 +15,10 @@ import {
   Pencil,
   HeartHandshake,
   Globe,
-  Bell,
-  Users,
-  Lock,
-  Award,
-  ExternalLink as ExternalIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
-import { JourneyProgressPanel } from '../components/journey/JourneyProgressPanel';
-import { SponsorshipOffersPanel } from '../components/recognition/SponsorshipOffersPanel';
-import { ThankYouNotesPanel } from '../components/recognition/ThankYouNotesPanel';
 import {
   FOOD_CATEGORIES,
   DIETARY_OPTIONS,
@@ -35,11 +27,14 @@ import {
   formatRelativeTime,
 } from '../utils/formatters';
 import { StatCard, EmptyState } from '../components/common/StatCard';
+import { CollapsibleSection } from '../components/common/CollapsibleSection';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { FoodImage } from '../components/common/FoodImage';
 import { VerificationBanner } from '../components/common/VerificationBanner';
 import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
 import { DeliveryVerificationCard } from '../components/common/DeliveryVerificationCard';
+import { CommunityHelpSection } from '../components/community/CommunityHelpSection';
+import { CommunityCareMatcher } from '../components/community/CommunityCareMatcher';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
 import { getDeliveryStatus, getImageComparisonStatus } from '../utils/formatters';
 
@@ -61,15 +56,11 @@ export function ProviderDashboard() {
   const location = useLocation();
   const [listings, setListings] = useState([]);
   const [requests, setRequests] = useState([]);
-  const [nearbyNgoCounts, setNearbyNgoCounts] = useState(new Map());
-  const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [lockedDistributionType, setLockedDistributionType] = useState(null);
   const [editingListingId, setEditingListingId] = useState(null);
   const [editingImageUrl, setEditingImageUrl] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [myCertificates, setMyCertificates] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -81,6 +72,8 @@ export function ProviderDashboard() {
     title: '',
     description: '',
     food_preparation_type: '',
+    distribution_type: '',
+    communityAllocations: [],
     category: 'Cooked Meals',
     dietary_tags: ['Vegetarian'],
     quantity_value: 30,
@@ -107,33 +100,12 @@ export function ProviderDashboard() {
     setLoading(true);
     setActionError('');
     try {
-      const [allListings, providerReqs, notifs] = await Promise.all([
+      const [allListings, providerReqs] = await Promise.all([
         dataService.listListings({ includeAll: true }),
         dataService.listRequests({ providerId: profile.id }),
-        dataService.listNotifications(profile.id),
       ]);
-      const own = allListings.filter((l) => l.provider_id === profile.id);
-      setListings(own);
+      setListings(allListings.filter((l) => l.provider_id === profile.id));
       setRequests(providerReqs);
-      setNotifications(notifs || []);
-      if (own.length > 0) {
-        const counts = await dataService.getProviderNearbyNgoCounts(own.map((l) => l.id));
-        setNearbyNgoCounts(counts);
-      } else {
-        setNearbyNgoCounts(new Map());
-      }
-      dataService
-        .listMyCertificates(profile.id)
-        .then((certs) =>
-          setMyCertificates(
-            (certs || []).filter(
-              (c) =>
-                (c.recipient_id || c.volunteer_id) === profile.id &&
-                (c.recipientRole === 'provider' || c.recipient_role === 'provider')
-            )
-          )
-        )
-        .catch(() => setMyCertificates([]));
     } catch (err) {
       setActionError(err.message || 'Could not load your surplus listings and requests.');
     } finally {
@@ -182,7 +154,6 @@ export function ProviderDashboard() {
 
   const resetForm = useCallback(() => {
     setEditingListingId(null);
-    setLockedDistributionType(null);
     setEditingImageUrl('');
     setImageFile(null);
     setImagePreview((prev) => {
@@ -197,6 +168,8 @@ export function ProviderDashboard() {
       title: '',
       description: '',
       food_preparation_type: '',
+      distribution_type: '',
+      communityAllocations: [],
       category: 'Cooked Meals',
       dietary_tags: ['Vegetarian'],
       quantity_value: 30,
@@ -239,6 +212,8 @@ export function ProviderDashboard() {
       title: item.title || '',
       description: item.description || '',
       food_preparation_type: item.food_preparation_type || '',
+      distribution_type: item.distribution_type || 'open_to_all',
+      communityAllocations: [],
       category: item.category || 'Cooked Meals',
       dietary_tags: Array.isArray(item.dietary_tags) ? item.dietary_tags : [],
       quantity_value: item.quantity_value || 10,
@@ -262,7 +237,6 @@ export function ProviderDashboard() {
       return;
     }
     resetForm();
-    setLockedDistributionType('community_care');
     setForm((prev) => ({
       ...prev,
       distribution_type: 'community_care',
@@ -283,6 +257,18 @@ export function ProviderDashboard() {
       setFormError(t('provider.foodPreparationRequired'));
       return;
     }
+    if (!['community_care', 'open_to_all'].includes(form.distribution_type)) {
+      setFormError(t('community.distributionTypeRequired'));
+      return;
+    }
+    if (
+      !editingListingId &&
+      form.distribution_type === 'community_care' &&
+      (!form.communityAllocations || form.communityAllocations.length === 0)
+    ) {
+      setFormError(t('community.selectAtLeastOneReport'));
+      return;
+    }
     if (!isVerified) {
       setFormError(t('provider.verificationRequiredHint'));
       return;
@@ -299,6 +285,11 @@ export function ProviderDashboard() {
         title: form.title.trim(),
         description: form.description.trim(),
         food_preparation_type: form.food_preparation_type,
+        distribution_type: form.distribution_type,
+        communityAllocations:
+          !editingListingId && form.distribution_type === 'community_care'
+            ? form.communityAllocations
+            : [],
         category: form.category,
         dietary_tags: form.dietary_tags,
         quantity_value: Number(form.quantity_value),
@@ -416,40 +407,6 @@ export function ProviderDashboard() {
         </div>
       )}
 
-      {notifications.filter((n) => !n.is_read).length > 0 && (
-        <div className="mb-5 space-y-2">
-          {notifications
-            .filter((n) => !n.is_read)
-            .slice(0, 3)
-            .map((notif) => (
-              <div
-                key={notif.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200"
-              >
-                <div className="flex items-start gap-2.5">
-                  <Bell className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
-                  <div>
-                    <p className="font-bold">{notif.title}</p>
-                    <p className="mt-0.5 opacity-90">{notif.message}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await dataService.markNotificationRead(notif.id);
-                    setNotifications((prev) =>
-                      prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
-                    );
-                  }}
-                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
-                >
-                  {t('common.dismiss')}
-                </button>
-              </div>
-            ))}
-        </div>
-      )}
-
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-base font-extrabold uppercase tracking-wide text-forest-600 dark:text-forest-400 sm:text-lg md:text-xl">
@@ -509,6 +466,15 @@ export function ProviderDashboard() {
           icon={UtensilsCrossed}
         />
       </div>
+
+      {!showForm && (
+        <CommunityHelpSection
+          mode="provider"
+          profile={profile}
+          onOfferFoodBatch={handleOfferFoodBatch}
+          onDataChanged={loadData}
+        />
+      )}
 
       {/* New / Edit Surplus Listing Form */}
       {showForm && (
@@ -644,12 +610,10 @@ export function ProviderDashboard() {
                   </label>
 
                   <label
-                    className={`flex items-start gap-3 rounded-xl border p-3.5 transition ${
-                      lockedDistributionType === 'community_care'
-                        ? 'cursor-not-allowed border-slate-200 bg-slate-100/80 text-slate-400 opacity-65 dark:border-slate-800 dark:bg-slate-900/30 dark:text-slate-500'
-                        : form.distribution_type === 'open_to_all'
-                        ? 'cursor-pointer border-forest-600 bg-forest-50 text-forest-950 ring-1 ring-forest-600 dark:bg-forest-950/40 dark:text-forest-100'
-                        : 'cursor-pointer border-slate-200 bg-white text-charcoal hover:border-forest-400 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-200'
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${
+                      form.distribution_type === 'open_to_all'
+                        ? 'border-forest-600 bg-forest-50 text-forest-950 ring-1 ring-forest-600 dark:bg-forest-950/40 dark:text-forest-100'
+                        : 'border-slate-200 bg-white text-charcoal hover:border-forest-400 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-200'
                     }`}
                   >
                     <input
@@ -657,10 +621,9 @@ export function ProviderDashboard() {
                       name="distribution_type"
                       value="open_to_all"
                       required
-                      disabled={Boolean(editingListingId) || lockedDistributionType === 'community_care'}
+                      disabled={Boolean(editingListingId)}
                       checked={form.distribution_type === 'open_to_all'}
                       onChange={(e) => {
-                        if (lockedDistributionType === 'community_care') return;
                         setForm({ ...form, distribution_type: e.target.value });
                         setFormError('');
                       }}
@@ -668,17 +631,11 @@ export function ProviderDashboard() {
                     />
                     <div className="space-y-0.5">
                       <span className="flex items-center gap-1.5 text-sm font-bold">
-                        {lockedDistributionType === 'community_care' ? (
-                          <Lock className="h-4 w-4 text-slate-400" />
-                        ) : (
-                          <Globe className="h-4 w-4 text-forest-600" />
-                        )}
+                        <Globe className="h-4 w-4 text-forest-600" />
                         {t('community.optionOpenToAll')}
                       </span>
                       <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                        {lockedDistributionType === 'community_care'
-                          ? t('community.lockedForCommunityHelp')
-                          : t('community.optionOpenToAllDesc')}
+                        {t('community.optionOpenToAllDesc')}
                       </p>
                     </div>
                   </label>
@@ -964,19 +921,19 @@ export function ProviderDashboard() {
       )}
 
       {/* Incoming NGO Requests */}
-      <section className="mt-8">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-extrabold text-charcoal">
-            {t('provider.incomingRequests', { count: pendingRequests.length })}
-          </h2>
-        </div>
-
+      <CollapsibleSection
+        className="mt-6"
+        title={t('provider.incomingRequests', { count: pendingRequests.length })}
+        icon={Inbox}
+        badge={pendingRequests.length}
+        defaultOpen={pendingRequests.length > 0}
+      >
         {pendingRequests.length === 0 ? (
-          <div className="mt-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-6 text-xs text-slate-500">
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 px-5 py-6 text-xs text-slate-500">
             {t('provider.noPendingRequests')}
           </div>
         ) : (
-          <div className="mt-3 grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             {pendingRequests.map((req) => (
               <div key={req.id} className="card border-amber-200/80 p-5">
                 <div className="flex items-start justify-between gap-3">
@@ -1030,15 +987,18 @@ export function ProviderDashboard() {
             ))}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
 
       {/* Delivery & Verification Tracking */}
       {trackedDeliveries.length > 0 && (
-        <section className="mt-8">
-          <h2 className="text-lg font-extrabold text-charcoal">
-            {t('provider.deliveryTrackingHeading', { count: trackedDeliveries.length })}
-          </h2>
-          <div className="mt-3 grid gap-4 md:grid-cols-2">
+        <CollapsibleSection
+          className="mt-6"
+          title={t('provider.deliveryTrackingHeading', { count: trackedDeliveries.length })}
+          icon={CheckCircle2}
+          badge={trackedDeliveries.length}
+          defaultOpen={false}
+        >
+          <div className="grid gap-4 md:grid-cols-2">
             {trackedDeliveries.map((req) => {
               const delStatus = getDeliveryStatus(req.delivery);
               const compStatus = getImageComparisonStatus(req.delivery);
@@ -1077,16 +1037,19 @@ export function ProviderDashboard() {
               );
             })}
           </div>
-        </section>
+        </CollapsibleSection>
       )}
 
       {/* NGO Self-Pickup Tracking (No provider photo required) */}
       {trackedSelfPickups.length > 0 && (
-        <section className="mt-8">
-          <h2 className="text-lg font-extrabold text-charcoal">
-            {t('provider.selfPickupTrackingHeading', { count: trackedSelfPickups.length })}
-          </h2>
-          <div className="mt-3 grid gap-4 md:grid-cols-2">
+        <CollapsibleSection
+          className="mt-6"
+          title={t('provider.selfPickupTrackingHeading', { count: trackedSelfPickups.length })}
+          icon={Package}
+          badge={trackedSelfPickups.length}
+          defaultOpen={false}
+        >
+          <div className="grid gap-4 md:grid-cols-2">
             {trackedSelfPickups.map((req) => {
               const pickupStatus = req.pickup_status || 'pending_pickup';
               const verStatus = req.image_verification_status || 'pending';
@@ -1130,13 +1093,18 @@ export function ProviderDashboard() {
               );
             })}
           </div>
-        </section>
+        </CollapsibleSection>
       )}
 
       {/* My Listings */}
-      <section id="my-listings" className="mt-10 scroll-mt-24">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-extrabold text-charcoal">{t('provider.myListings')}</h2>
+      <CollapsibleSection
+        id="my-listings"
+        className="mt-6"
+        title={t('provider.myListings')}
+        icon={UtensilsCrossed}
+        badge={visibleListings.length}
+        defaultOpen={false}
+        headerAction={
           <div className="flex flex-wrap gap-1.5">
             {['all', 'available', 'requested', 'reserved', 'in_transit', 'completed', 'cancelled'].map(
               (st) => (
@@ -1155,7 +1123,8 @@ export function ProviderDashboard() {
               )
             )}
           </div>
-        </div>
+        }
+      >
 
         {loading ? (
           <div className="mt-4 grid gap-4 md:grid-cols-3">
@@ -1175,12 +1144,6 @@ export function ProviderDashboard() {
           <div className="mt-4 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {visibleListings.map((item) => {
               const urgency = getUrgencyMeta(item.expires_at, t);
-              const nearbyCount = nearbyNgoCounts.get(item.id);
-              const activeReq = requests.find(
-                (r) =>
-                  r.listing_id === item.id &&
-                  ['pending', 'approved', 'in_transit'].includes(r.status)
-              );
               return (
                 <div key={item.id} className="card flex flex-col overflow-hidden">
                   <div className="relative">
@@ -1189,8 +1152,19 @@ export function ProviderDashboard() {
                       alt={item.title}
                       className="h-36 w-full object-cover"
                     />
-                    <div className="absolute left-3 top-3">
+                    <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
                       <StatusBadge status={item.status} />
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-sm ${
+                          item.distribution_type === 'community_care'
+                            ? 'bg-emerald-700 text-white'
+                            : 'bg-white/90 text-charcoal'
+                        }`}
+                      >
+                        {item.distribution_type === 'community_care'
+                          ? t('community.optionCommunityCare')
+                          : t('community.optionOpenToAll')}
+                      </span>
                     </div>
                   </div>
                   <div className="flex flex-1 flex-col p-4">
@@ -1211,25 +1185,18 @@ export function ProviderDashboard() {
                       {t('common.servingsCount', { count: item.servings_estimate })} ({item.quantity_value}{' '}
                       {t(`units.${item.quantity_unit}`) !== `units.${item.quantity_unit}` ? t(`units.${item.quantity_unit}`) : item.quantity_unit})
                     </p>
+                    {item.distribution_type === 'community_care' && (
+                      <p className="mt-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                        {t('community.allocatedSummary', {
+                          allocated: item.allocated_quantity ?? 0,
+                          available: item.available_quantity ?? item.servings_estimate,
+                        })}
+                      </p>
+                    )}
                     <div className="mt-2 flex items-center gap-1 text-xs text-slate-500">
                       <MapPin className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{item.pickup_address}</span>
                     </div>
-                    {(item.distribution_type || 'open_to_all') === 'open_to_all' &&
-                      nearbyCount !== undefined && (
-                        <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 dark:text-sky-400">
-                          <Users className="h-3 w-3" />
-                          {t('provider.nearbyEligibleNgos', { count: nearbyCount })}
-                        </p>
-                      )}
-                    {activeReq && (
-                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-                        <Lock className="h-3 w-3 shrink-0" />
-                        {t('provider.lockedByNgo', {
-                          ngo: activeReq.ngo?.organization_name || activeReq.ngo?.full_name || 'NGO',
-                        })}
-                      </p>
-                    )}
 
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                       <div className="flex flex-wrap items-center gap-3">
@@ -1304,56 +1271,7 @@ export function ProviderDashboard() {
             })}
           </div>
         )}
-      </section>
-
-      {/* Food Rescue Journey & Riding Savior Appreciation (isolated) */}
-      <div className="mt-8 space-y-6">
-        <JourneyProgressPanel profile={profile} role="provider" />
-
-        <section className="card p-5 sm:p-6">
-          <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-forest-600 dark:text-forest-400" aria-hidden="true" />
-            <h3 className="text-base font-extrabold text-charcoal dark:text-slate-100">
-              {t('recognition.myCertificatesTitle')}
-            </h3>
-          </div>
-          {myCertificates.length === 0 ? (
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              {t('recognition.providerCertificatesEmpty')}
-            </p>
-          ) : (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {myCertificates.map((cert) => (
-                <div
-                  key={cert.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-canvas p-3.5 dark:border-slate-800 dark:bg-[#111C17]"
-                >
-                  <div>
-                    <p className="text-xs font-extrabold text-charcoal dark:text-slate-100">
-                      {cert.title}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                      {cert.issuingNgoName} &middot; {cert.certificate_code}
-                    </p>
-                  </div>
-                  <Link
-                    to={`/certificates/${cert.certificate_code}`}
-                    className="btn-secondary text-xs"
-                  >
-                    {t('recognition.viewCertificate')}
-                    <ExternalIcon className="h-3 w-3" />
-                  </Link>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <SponsorshipOffersPanel profile={profile} mode="provider" />
-          <ThankYouNotesPanel profile={profile} mode="provider" />
-        </div>
-      </div>
+      </CollapsibleSection>
     </div>
   );
 }

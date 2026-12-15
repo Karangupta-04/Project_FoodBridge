@@ -13,8 +13,6 @@ import { ProviderDashboard } from './pages/ProviderDashboard';
 import { NgoDashboard } from './pages/NgoDashboard';
 import { VolunteerDashboard } from './pages/VolunteerDashboard';
 import { AdminDashboard } from './pages/AdminDashboard';
-import { LeaderboardPage } from './pages/LeaderboardPage';
-import { CertificateVerifyPage } from './pages/CertificateVerifyPage';
 
 export default function App() {
   return (
@@ -22,14 +20,12 @@ export default function App() {
       <LanguageProvider>
         <AuthProvider>
           <BrowserRouter>
-          <div className="flex min-h-screen flex-col bg-canvas text-charcoal transition-colors duration-200 dark:bg-[#0D1512] dark:text-slate-100">
+          <div className="flex min-h-screen flex-col bg-canvas text-charcoal transition-colors duration-200 dark:bg-[#0B1411] dark:text-[#EDE9E0]">
             <Navbar />
           <main className="flex-1">
             <Routes>
               <Route path="/" element={<LandingPage />} />
               <Route path="/explore" element={<ExplorePage />} />
-              <Route path="/leaderboard" element={<LeaderboardPage />} />
-              <Route path="/certificates/:code" element={<CertificateVerifyPage />} />
               <Route path="/auth" element={<AuthPage />} />
               <Route
                 path="/profile"

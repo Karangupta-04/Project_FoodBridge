@@ -12,19 +12,10 @@ import {
   AlertCircle,
   ShieldAlert,
   Camera,
-  Bell,
-  Sparkles,
-  Award,
-  ExternalLink as ExternalIcon,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { dataService } from '../services/dataService';
-import { JourneyProgressPanel } from '../components/journey/JourneyProgressPanel';
-import { ImpactTimeline } from '../components/journey/ImpactTimeline';
-import { SponsorshipOffersPanel } from '../components/recognition/SponsorshipOffersPanel';
-import { ThankYouNotesPanel } from '../components/recognition/ThankYouNotesPanel';
 import {
   calculateDistanceKm,
   formatDeliveryCode,
@@ -33,27 +24,26 @@ import {
   getUrgencyMeta,
 } from '../utils/formatters';
 import { StatCard, EmptyState } from '../components/common/StatCard';
+import { CollapsibleSection } from '../components/common/CollapsibleSection';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { VerificationBanner } from '../components/common/VerificationBanner';
 import { DualRoleWorkspaceBar } from '../components/common/DualRoleWorkspaceBar';
 import { CameraCaptureModal } from '../components/common/CameraCaptureModal';
 import { DeliveryVerificationCard } from '../components/common/DeliveryVerificationCard';
 import { FoodBridgeMap } from '../components/map/FoodBridgeMap';
+import { CommunityHelpSection } from '../components/community/CommunityHelpSection';
 
 export function VolunteerDashboard() {
   const { profile } = useAuth();
   const { t } = useLanguage();
   const location = useLocation();
   const [tasks, setTasks] = useState([]);
-  const [priorityListings, setPriorityListings] = useState([]);
-  const [notifications, setNotifications] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
   const [deliveryNotes, setDeliveryNotes] = useState({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState('');
   const [handoverTask, setHandoverTask] = useState(null);
-  const [myCertificates, setMyCertificates] = useState([]);
 
   useEffect(() => {
     if (!location.hash) return;
@@ -66,14 +56,8 @@ export function VolunteerDashboard() {
     setLoading(true);
     setActionError('');
     try {
-      const [rows, pListings, notifs] = await Promise.all([
-        dataService.listDeliveries(),
-        profile ? dataService.getRiderPriorityListings(profile) : Promise.resolve([]),
-        profile ? dataService.listNotifications(profile.id) : Promise.resolve([]),
-      ]);
+      const rows = await dataService.listDeliveries();
       setTasks(rows);
-      setPriorityListings(pListings || []);
-      setNotifications(notifs || []);
       setSelectedTask((prev) => {
         if (prev) {
           const updated = rows.find((r) => r.id === prev.id);
@@ -103,22 +87,6 @@ export function VolunteerDashboard() {
     });
     return unsubscribe;
   }, [loadData]);
-
-  useEffect(() => {
-    let active = true;
-    if (!profile?.id) return;
-    dataService
-      .listMyCertificates(profile.id)
-      .then((certs) => {
-        if (active) setMyCertificates((certs || []).filter((c) => c.volunteer_id === profile.id));
-      })
-      .catch(() => {
-        if (active) setMyCertificates([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [profile?.id]);
 
   const handleClaim = async (taskId) => {
     setActionError('');
@@ -216,40 +184,6 @@ export function VolunteerDashboard() {
         </div>
       )}
 
-      {notifications.filter((n) => !n.is_read).length > 0 && (
-        <div className="mb-5 space-y-2">
-          {notifications
-            .filter((n) => !n.is_read)
-            .slice(0, 3)
-            .map((notif) => (
-              <div
-                key={notif.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-200"
-              >
-                <div className="flex items-start gap-2.5">
-                  <Bell className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
-                  <div>
-                    <p className="font-bold">{notif.title}</p>
-                    <p className="mt-0.5 opacity-90">{notif.message}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await dataService.markNotificationRead(notif.id);
-                    setNotifications((prev) =>
-                      prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
-                    );
-                  }}
-                  className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
-                >
-                  {t('common.dismiss')}
-                </button>
-              </div>
-            ))}
-        </div>
-      )}
-
       <div>
         <p className="text-base font-extrabold uppercase tracking-wide text-forest-600 dark:text-forest-400 sm:text-lg md:text-xl">
           {t('volunteer.hubLabel')}
@@ -293,87 +227,22 @@ export function VolunteerDashboard() {
         onDataChanged={loadData}
       />
 
-      <CollapsibleSection
-        className="mt-6"
-        title={t('volunteer.priorityOpportunitiesTitle')}
-        subtitle={t('volunteer.priorityOpportunitiesSubtitle')}
-        icon={Sparkles}
-        badge={priorityListings.length}
-        defaultOpen={priorityListings.length > 0}
-      >
-        {priorityListings.length === 0 ? (
-          <p className="text-xs text-slate-500">{t('volunteer.noPriorityOpportunities')}</p>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {priorityListings.map((item) => {
-              const isTop = item.priority_rank === 1;
-              return (
-                <div
-                  key={item.id}
-                  className={`rounded-xl border p-4 transition ${
-                    isTop
-                      ? 'border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500 dark:bg-emerald-950/30'
-                      : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                          isTop
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-100 text-charcoal dark:bg-slate-800 dark:text-slate-200'
-                        }`}
-                      >
-                        {t('volunteer.priorityRank', { rank: item.priority_rank })}
-                      </span>
-                      {item.distribution_type === 'community_care' && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                          {t('community.optionCommunityCare')}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-xs font-bold text-forest-700 dark:text-forest-400">
-                      {item.distance_km} km
-                    </span>
-                  </div>
-                  <h3 className="mt-2 text-sm font-bold text-charcoal dark:text-white">
-                    {item.title}
-                  </h3>
-                  <p className="mt-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    {item.provider_name} &middot; {t('common.servingsCount', { count: item.servings_estimate })}
-                  </p>
-                  <p className="mt-1 flex items-start gap-1 text-[11px] text-slate-500">
-                    <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-forest-600" />
-                    <span>{item.pickup_address}</span>
-                  </p>
-                  <div className="mt-2 flex items-center justify-between text-[11px]">
-                    <StatusBadge status={item.status} />
-                    <span className="text-amber-700 font-semibold">
-                      {getUrgencyMeta(item.expires_at, t).timeLeftText}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </CollapsibleSection>
-
       <div className="mt-8 grid gap-6 lg:grid-cols-12">
         {/* Missions Column */}
-        <div className="space-y-8 lg:col-span-7">
+        <div className="space-y-4 lg:col-span-7">
           {/* Active Runs */}
-          <section>
-            <h2 className="text-lg font-extrabold text-charcoal">
-              {t('volunteer.myActiveHeading', { count: myActive.length })}
-            </h2>
+          <CollapsibleSection
+            title={t('volunteer.myActiveHeading', { count: myActive.length })}
+            icon={Truck}
+            badge={myActive.length}
+            defaultOpen={myActive.length > 0}
+          >
             {myActive.length === 0 ? (
-              <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-500">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 text-xs text-slate-500">
                 {t('volunteer.noActiveRuns')}
               </div>
             ) : (
-              <div className="mt-3 space-y-4">
+              <div className="space-y-4">
                 {myActive.map((task) => {
                   const dist = calculateDistanceKm(
                     task.listing?.latitude || task.provider?.latitude,
@@ -518,13 +387,16 @@ export function VolunteerDashboard() {
                 })}
               </div>
             )}
-          </section>
+          </CollapsibleSection>
 
           {/* Open Missions */}
-          <section id="available-deliveries" className="scroll-mt-24">
-            <h2 className="text-lg font-extrabold text-charcoal">
-              {t('volunteer.availableMissionsHeading', { count: eligibleOpenMissions.length })}
-            </h2>
+          <CollapsibleSection
+            id="available-deliveries"
+            title={t('volunteer.availableMissionsHeading', { count: eligibleOpenMissions.length })}
+            icon={Clock}
+            badge={eligibleOpenMissions.length}
+            defaultOpen={false}
+          >
 
             {loading ? (
               <div className="mt-3 card h-40 animate-pulse bg-slate-100" />
@@ -621,19 +493,22 @@ export function VolunteerDashboard() {
                 })}
               </div>
             )}
-          </section>
+          </CollapsibleSection>
 
           {/* Completed Runs */}
-          <section id="delivery-history" className="scroll-mt-24">
-            <h2 className="text-lg font-extrabold text-charcoal">
-              {t('volunteer.deliveryHistoryHeading', { count: myCompleted.length })}
-            </h2>
+          <CollapsibleSection
+            id="delivery-history"
+            title={t('volunteer.deliveryHistoryHeading', { count: myCompleted.length })}
+            icon={PackageCheck}
+            badge={myCompleted.length}
+            defaultOpen={false}
+          >
             {myCompleted.length === 0 ? (
-              <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-500">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 text-xs text-slate-500">
                 {t('volunteer.deliveryHistoryEmpty')}
               </div>
             ) : (
-              <div className="mt-3 space-y-3">
+              <div className="space-y-3">
                 {myCompleted.map((task) => (
                   <div
                     key={task.id}
@@ -666,7 +541,7 @@ export function VolunteerDashboard() {
                 ))}
               </div>
             )}
-          </section>
+          </CollapsibleSection>
         </div>
 
         {/* Sticky Route Map Column */}
@@ -741,57 +616,6 @@ export function VolunteerDashboard() {
         onClose={() => setHandoverTask(null)}
         onSubmit={handleSubmitHandoverProof}
       />
-
-      {/* Food Rescue Journey & Riding Savior Recognition (isolated) */}
-      <div className="mt-8 space-y-6">
-        <JourneyProgressPanel profile={profile} role="volunteer" />
-
-        <section className="card p-5 sm:p-6">
-          <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-forest-600 dark:text-forest-400" aria-hidden="true" />
-            <h3 className="text-base font-extrabold text-charcoal dark:text-slate-100">
-              {t('recognition.myCertificatesTitle')}
-            </h3>
-          </div>
-          {myCertificates.length === 0 ? (
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              {t('recognition.myCertificatesEmpty')}
-            </p>
-          ) : (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {myCertificates.map((cert) => (
-                <div
-                  key={cert.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-canvas p-3.5 dark:border-slate-800 dark:bg-[#111C17]"
-                >
-                  <div>
-                    <p className="text-xs font-extrabold text-charcoal dark:text-slate-100">
-                      {cert.title}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                      {cert.issuingNgoName} &middot; {cert.certificate_code}
-                    </p>
-                  </div>
-                  <Link
-                    to={`/certificates/${cert.certificate_code}`}
-                    className="btn-secondary text-xs"
-                  >
-                    {t('recognition.viewCertificate')}
-                    <ExternalIcon className="h-3 w-3" />
-                  </Link>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <SponsorshipOffersPanel profile={profile} mode="volunteer" />
-          <ThankYouNotesPanel profile={profile} mode="volunteer" />
-        </div>
-
-        <ImpactTimeline profile={profile} />
-      </div>
     </div>
   );
 }
